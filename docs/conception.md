@@ -42,7 +42,7 @@ La race se choisit à la création du héros. Elle modifie trois caractéristiqu
 
 ## Classes
 
-Chaque rôle compte une classe physique et une classe ésotérique. Le héros choisit la sienne à la fin du prologue, et ce choix est définitif. La spécialisation arrive au niveau 10.
+Chaque rôle compte une classe physique et une classe ésotérique. Le héros choisit la sienne à la fin du prologue, et ce choix est définitif. La spécialisation arrive au niveau 10 et se change gratuitement à l’auberge.
 
 | Classe | Rôle | Caractéristique | Spécialisations |
 | --- | --- | --- | --- |
@@ -127,6 +127,12 @@ Chaque niveau augmente les caractéristiques de base et donne un point de sort p
 Au niveau 8, un personnage a reçu 7 points. Tout apprendre en coûte 4 et tout améliorer 12 : il faut donc choisir entre polyvalence et sorts puissants.
 
 **Redistribution :** gratuite et illimitée à l’auberge, pour encourager à tester différents builds. Tous les points d’un personnage lui sont rendus ; il garde ses deux sorts de départ au rang 1. La classe, elle, reste définitive.
+
+### Icônes et descriptifs
+
+- **Sorts :** une icône et un nom court. Pendant la recharge, l’icône s’assombrit et affiche les tours d’attente.
+- **Effets :** des icônes sous la barre de vie, avec les tours restants. Cadre vert pour un bonus, rouge pour un malus.
+- **Descriptif :** au survol de la souris sur PC, par un appui long sur mobile. Un appui long ne lance jamais le sort.
 
 ### Sorts des quatre premières classes
 
@@ -325,11 +331,12 @@ Chaque étape doit passer son critère avant de lancer la suivante.
 ## Points à trancher
 
 - [ ] **Titre du jeu.** Aucun pour l’instant.
-- [ ] **Spécialisation.** Peut-on en changer aussi ? Proposition : oui, gratuitement à l’auberge, comme les points de sort.
 
 ## Choix validés
 
-- **Changement de sort :** gratuit à chaque tour pour le prototype. S’il rend les combats trop faciles, un sort changé ne sera utilisable qu’au tour suivant.
-- **Pixel art :** packs libres pour les prototypes, puis portraits originaux.
-- **Technique :** TypeScript avec le moteur 2D Phaser, sans serveur.
-- **Mobile :** orientation portrait.
+- **Re-spécialisation :** gratuite à l’auberge, comme la redistribution des points de sort. Seule la classe de base est définitive.
+
+* **Changement de sort :** gratuit à chaque tour pour le prototype. S’il rend les combats trop faciles, un sort changé ne sera utilisable qu’au tour suivant.
+* **Pixel art :** packs libres pour les prototypes, puis portraits originaux.
+* **Technique :** TypeScript avec le moteur 2D Phaser, sans serveur.
+* **Mobile :** orientation portrait.

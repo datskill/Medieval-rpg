@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Medieval RPG, prototype de combat</title>
+<meta name="claude:search" content="Prototype jouable d'un RPG médiéval en français, en pixel art et au format portrait. On dirige quatre compagnons au tour par tour, face à des loups, des routiers et des noyés qui annoncent leurs coups. Dix combats, des points de sort à dépenser à l'auberge, sur ordinateur et mobile.">
+<meta name="theme-color" content="#101f24">
+<style>
+  html, body { margin: 0; height: 100%; background: #101f24; overscroll-behavior: none; }
+  body { overflow: hidden; }
+  #jeu { height: 100vh; height: 100dvh; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #jeu canvas { display: block; }
+  noscript { color: #efe0b4; font: 18px/1.5 system-ui; display: block; padding: 24px; }
+</style>
+</head>
+<body>
+<div id="jeu"></div>
+<noscript>Ce jeu a besoin de JavaScript.</noscript>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
