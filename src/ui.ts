@@ -39,41 +39,140 @@ export interface ButtonState {
   enabled?: boolean;
   tone?: 'parchment' | 'red' | 'dark';
   selected?: boolean;
+  /** Texture d'icône. */
+  icon?: string;
+  /** Chiffre affiché sur l'icône : tours d'attente. */
+  count?: number;
+}
+
+const LONG_PRESS = 320;
+
+/**
+ * Descriptif à la demande : survol à la souris, appui long au doigt.
+ * Un appui court déclenche `onTap`, un appui long jamais.
+ */
+export function pressable(
+  zone: Phaser.GameObjects.Zone,
+  on: { tap: () => void; info?: (show: boolean, p: Phaser.Input.Pointer) => void; down?: (isDown: boolean) => void },
+) {
+  let pressed = false;
+  let long = false;
+  // Horloge réelle : celle du jeu ralentit quand l'appareil peine.
+  let timer = 0;
+  const stop = () => { window.clearTimeout(timer); on.down?.(false); };
+  zone.setInteractive({ useHandCursor: true });
+  zone.once('destroy', () => window.clearTimeout(timer));
+  zone.on('pointerdown', (p: Phaser.Input.Pointer) => {
+    pressed = true; long = false;
+    on.down?.(true);
+    if (p.wasTouch && on.info) timer = window.setTimeout(() => { long = true; on.info!(true, p); }, LONG_PRESS);
+  });
+  zone.on('pointermove', (p: Phaser.Input.Pointer) => { if (!p.wasTouch) on.info?.(true, p); });
+  zone.on('pointerover', (p: Phaser.Input.Pointer) => { if (!p.wasTouch) on.info?.(true, p); });
+  zone.on('pointerout', (p: Phaser.Input.Pointer) => { stop(); pressed = false; on.info?.(false, p); });
+  zone.on('pointerup', (p: Phaser.Input.Pointer) => {
+    stop();
+    on.info?.(false, p);
+    if (pressed && !long) on.tap();
+    pressed = false;
+  });
 }
 
 export class Button extends Phaser.GameObjects.Container {
   private g: Phaser.GameObjects.Graphics;
   private label: Phaser.GameObjects.Text;
   private sub: Phaser.GameObjects.Text;
+  private icon: Phaser.GameObjects.Image;
+  private wait: Phaser.GameObjects.Text;
   private usable = true;
 
-  constructor(scene: Phaser.Scene, x: number, y: number, private bw: number, private bh: number, onClick: () => void, titleSize = 28) {
+  constructor(
+    scene: Phaser.Scene, x: number, y: number, private bw: number, private bh: number, onClick: () => void, titleSize = 28,
+    /** Disposition de l'icône, s'il y en a une. */
+    private layout: 'dessus' | 'gauche' = 'gauche',
+    onInfo?: (show: boolean) => void,
+  ) {
     super(scene, x, y);
     this.g = scene.add.graphics();
-    this.label = text(scene, bw / 2, 0, '', titleSize, T.ink, { align: 'center', wordWrap: { width: bw - 20 }, lineSpacing: -6 });
-    this.sub = text(scene, bw / 2, 0, '', 22, T.ink, { align: 'center', wordWrap: { width: bw - 20 }, lineSpacing: -5 });
-    this.add([this.g, this.label, this.sub]);
-    const zone = scene.add.zone(0, 0, bw, bh).setOrigin(0).setInteractive({ useHandCursor: true });
-    zone.on('pointerdown', () => { if (this.usable) this.setAlpha(0.8); });
-    zone.on('pointerout', () => this.setAlpha(1));
-    zone.on('pointerup', () => { this.setAlpha(1); if (this.usable) onClick(); });
-    this.add(zone);
+    this.label = text(scene, 0, 0, '', titleSize, T.ink, { align: 'center', lineSpacing: -6 });
+    this.sub = text(scene, 0, 0, '', 22, T.ink, { align: 'center', lineSpacing: -5 });
+    this.icon = scene.add.image(0, 0, '__DEFAULT').setVisible(false);
+    this.wait = text(scene, 0, 0, '', 44, '#fff4d6', { stroke: '#1a1216', strokeThickness: 9 }).setOrigin(0.5);
+    const zone = scene.add.zone(0, 0, bw, bh).setOrigin(0);
+    pressable(zone, {
+      tap: () => { if (this.usable) onClick(); },
+      info: onInfo,
+      down: (d) => this.setAlpha(d && this.usable ? 0.8 : 1),
+    });
+    this.add([this.g, this.icon, this.label, this.sub, this.wait, zone]);
     scene.add.existing(this);
   }
 
-  set({ title, sub = '', enabled = true, tone = 'parchment', selected = false }: ButtonState) {
+  set({ title, sub = '', enabled = true, tone = 'parchment', selected = false, icon, count = 0 }: ButtonState) {
     this.usable = enabled;
     const fill = !enabled ? C.panel : tone === 'red' ? C.red : tone === 'dark' ? C.line : C.parchment;
     const color = !enabled ? '#8ba09c' : tone === 'parchment' ? T.ink : '#fff4d6';
     this.g.clear();
     frame(this.g, 0, 0, this.bw, this.bh, fill, selected ? C.gold : enabled ? C.ink : C.line, selected ? 6 : 4);
-    this.label.setText(title).setColor(color);
-    this.sub.setText(sub).setColor(color);
+    this.icon.setVisible(!!icon);
+    this.wait.setText(count ? String(count) : '');
+    const above = !!icon && this.layout === 'dessus';
+    const left = icon && !above ? 88 : 0;
+    const wrap = this.bw - 20 - left;
+    this.label.setWordWrapWidth(wrap).setText(title).setColor(color);
+    this.sub.setWordWrapWidth(wrap).setText(sub).setColor(color);
+    if (icon) {
+      const size = above ? 90 : 72;
+      const ix = above ? this.bw / 2 : 52;
+      const iy = above ? 12 + size / 2 : this.bh / 2;
+      this.icon.setTexture(icon).setDisplaySize(size, size).setPosition(ix, iy).setAlpha(enabled ? 1 : 0.38);
+      this.g.fillStyle(C.ink).fillRect(ix - size / 2 - 4, iy - size / 2 - 4, size + 8, size + 8);
+      this.wait.setPosition(ix, iy);
+    }
     const total = this.label.height + (sub ? this.sub.height + 4 : 0);
-    const top = (this.bh - total) / 2;
-    this.label.setPosition(this.bw / 2, top).setOrigin(0.5, 0);
-    this.sub.setPosition(this.bw / 2, top + this.label.height + 4).setOrigin(0.5, 0);
+    const top = above ? this.bh - total - 5 : (this.bh - total) / 2;
+    const cx = left + (this.bw - left) / 2;
+    this.label.setPosition(cx, top).setOrigin(0.5, 0);
+    this.sub.setPosition(cx, top + this.label.height + 4).setOrigin(0.5, 0);
     return this;
+  }
+}
+
+export interface TipRow { icon?: string; title: string; text: string; color?: string }
+
+/** Bulle descriptive, placée au-dessus du point donné et gardée dans l'écran. */
+export class Tooltip {
+  private box: Phaser.GameObjects.Container | null = null;
+  private key = '';
+  constructor(private scene: Phaser.Scene) {}
+
+  show(key: string, x: number, y: number, rows: TipRow[]) {
+    if (key === this.key && this.box) return;
+    this.hide();
+    this.key = key;
+    const w = 500;
+    const g = this.scene.add.graphics();
+    const items: Phaser.GameObjects.GameObject[] = [g];
+    let h = 16;
+    for (const row of rows) {
+      const tx = row.icon ? 84 : 20;
+      const title = text(this.scene, tx, h, row.title, 27, row.color ?? T.gold);
+      const body = text(this.scene, tx, h + title.height, row.text, 24, T.parchment, { wordWrap: { width: w - tx - 20 }, lineSpacing: -3 });
+      if (row.icon) items.push(this.scene.add.image(20, h + 4, row.icon).setOrigin(0).setDisplaySize(50, 50));
+      items.push(title, body);
+      h += Math.max(title.height + body.height, row.icon ? 58 : 0) + 12;
+    }
+    frame(g, 0, 0, w, h + 4, 0x0b171b, C.gold, 4);
+    const top = y - h - 14;
+    this.box = this.scene.add.container(
+      Phaser.Math.Clamp(x - w / 2, 10, W - w - 10), Phaser.Math.Clamp(top, 10, H - h - 14), items,
+    ).setDepth(90);
+  }
+
+  hide() {
+    this.box?.destroy();
+    this.box = null;
+    this.key = '';
   }
 }
 
@@ -93,12 +192,13 @@ export const HELP = [
   "Chaque compagnon agit une fois par tour, dans l'ordre que tu veux : attaque, ou l'un de ses deux sorts.",
   "« Changer » remplace un sort gratuitement, tant que le compagnon n'a pas agi.",
   "Une victoire donne un niveau et un point de sort à chacun, à dépenser à l'auberge.",
+  "Descriptif d'un sort ou d'un effet : passe la souris sur l'icône, ou garde le doigt appuyé dessus.",
   "Clavier : 1, 2, 3 pour agir, R pour répéter, Entrée pour finir le tour.",
 ];
 
 export function helpModal(scene: Phaser.Scene, onClose?: () => void) {
-  const { box, top } = modal(scene, 780, 'Comment jouer');
+  const { box, top } = modal(scene, 900, 'Comment jouer');
   box.add(text(scene, 66, top + 110, HELP.join('\n\n'), 27, T.parchment, { wordWrap: { width: W - 132 }, lineSpacing: 3 }));
-  box.add(new Button(scene, 210, top + 670, 300, 80, () => { box.destroy(); onClose?.(); }, 32).set({ title: 'Compris', tone: 'red' }));
+  box.add(new Button(scene, 210, top + 790, 300, 80, () => { box.destroy(); onClose?.(); }, 32).set({ title: 'Compris', tone: 'red' }));
   return box;
 }

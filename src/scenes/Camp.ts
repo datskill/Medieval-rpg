@@ -3,6 +3,7 @@ import { CLASSES, ENCOUNTERS, MAX_RANK, MONSTERS, RACES, spellCooldown } from '.
 import { affinity, canInvest, heroMaxHp, heroStats, invest, respec } from '../engine/progression';
 import type { MonsterId, Stat } from '../engine/types';
 import { helpSeen, markHelpSeen, persist, resetSave, store } from '../store';
+import { iconKey } from '../icons';
 import { Button, C, frame, helpModal, setupCamera, T, text, W } from '../ui';
 
 const STAT: Record<Stat, string> = { force: 'Force', adresse: 'Adresse', esprit: 'Esprit' };
@@ -75,13 +76,15 @@ export class Camp extends Phaser.Scene {
       const can = canInvest(h, sp.id);
       const shown = can ? rank + 1 : Math.max(1, rank);
       frame(g, 20, y, W - 40, 92, rank ? C.panel : C.night, C.ink);
-      put(text(this, 38, y + 6, sp.name, 27, rank ? T.parchment : T.dim));
+      const ic = put(this.add.image(66, y + 46, iconKey(sp.id)).setDisplaySize(72, 72));
+      if (!rank) ic.setAlpha(0.45);
+      put(text(this, 114, y + 6, sp.name, 27, rank ? T.parchment : T.dim));
       for (let r = 0; r < MAX_RANK; r++) {
-        g.fillStyle(r < rank ? C.gold : C.line).fillRect(312 + r * 24, y + 16, 16, 16);
+        g.fillStyle(r < rank ? C.gold : C.line).fillRect(334 + r * 22, y + 16, 16, 16);
       }
-      put(text(this, 392, y + 9, `recharge ${spellCooldown(sp, shown)}`, 22, T.dim));
+      put(text(this, 408, y + 9, `recharge ${spellCooldown(sp, shown)}`, 22, T.dim));
       const prefix = can && rank > 0 ? `Rang ${shown} : ` : '';
-      put(text(this, 38, y + 36, prefix + sp.describe(shown), 21, can && rank > 0 ? T.gold : T.dim, { wordWrap: { width: 482 }, lineSpacing: -3 }));
+      put(text(this, 114, y + 36, prefix + sp.describe(shown), 21, can && rank > 0 ? T.gold : T.dim, { wordWrap: { width: 412 }, lineSpacing: -5 }));
       const title = rank >= MAX_RANK ? 'Rang max' : rank ? 'Améliorer' : 'Apprendre';
       put(new Button(this, 532, y + 10, 158, 72, () => { if (invest(h, sp.id)) { persist(); this.draw(); } }, 25))
         .set({ title, enabled: can });

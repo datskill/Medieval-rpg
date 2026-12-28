@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import '@fontsource/jersey-15/latin-400.css';
 import { makeTextures } from './art';
+import { makeIcons } from './icons';
 import { Camp } from './scenes/Camp';
 import { Combat } from './scenes/Combat';
 import { FONT, H, RES, W } from './ui';
@@ -9,6 +10,7 @@ class Boot extends Phaser.Scene {
   constructor() { super('boot'); }
   create() {
     makeTextures(this);
+    makeIcons(this);
     this.scene.start('camp');
   }
 }

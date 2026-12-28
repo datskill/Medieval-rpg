@@ -2,18 +2,17 @@ import Phaser from 'phaser';
 import {
   act, canUse, createCombat, effectiveTarget, endRound, findUnit, needsTarget, previewDamage, repeatAction, validTargets,
 } from '../engine/combat';
-import { CLASSES, ENCOUNTERS, findSpell, MONSTERS } from '../engine/data';
+import { CLASSES, describeStatus, ENCOUNTERS, findSpell, MONSTERS, spellCooldown } from '../engine/data';
 import { equip, levelUp } from '../engine/progression';
-import type { CombatEvent, CombatState, EnemyUnit, HeroUnit, PlayerAction, Status, StatusKind } from '../engine/types';
+import type { CombatEvent, CombatState, EnemyUnit, HeroUnit, PlayerAction } from '../engine/types';
 import { persist, store } from '../store';
-import { Button, C, calm, frame, helpModal, modal, setupCamera, T, text, W } from '../ui';
+import { iconKey, STATUS_ICON } from '../icons';
+import { Button, C, calm, frame, helpModal, modal, pressable, RES, setupCamera, T, text, type TipRow, Tooltip, W } from '../ui';
 
-const STATUS: Record<StatusKind, [label: string, good: boolean]> = {
-  poison: ['Poison', false], saignement: ['Saigne', false], regen: ['Tisane', true], marque: ['Marqué', false],
-  ecorce: ['Écorce', true], chant: ['Chant', true], moquerie: ['Vexé', false], aveugle: ['Aveuglé', false], sommeil: ['Dort', false],
-  mur: ['Mur', true], ligne: ['Ligne', true], provocation: ['Provoque', true], riposte: ['Riposte', true], piege: ['Piège', true],
-  elan: ['Paré', true], rage: ['Enragé', true], garde: ['En garde', true],
-};
+/** Un effet affiché sous une barre de vie. */
+interface Effect { icon: string; name: string; text: string; good: boolean; turns: number }
+
+const CHIP = 40;
 
 interface View {
   x: number;
@@ -21,7 +20,10 @@ interface View {
   sprite: Phaser.GameObjects.Image;
   bar: Phaser.GameObjects.Graphics;
   hpText: Phaser.GameObjects.Text;
-  status: Phaser.GameObjects.Text;
+  /** Icônes d'effets, et leur position pour le survol. */
+  chips: Phaser.GameObjects.Container;
+  chipY: number;
+  perRow: number;
   barW: number;
   barY: number;
 }
@@ -36,6 +38,7 @@ export class Combat extends Phaser.Scene {
   private log!: Phaser.GameObjects.Text;
   private prompt!: Phaser.GameObjects.Text;
   private header!: Phaser.GameObjects.Text;
+  private tip!: Tooltip;
   private actions: Button[] = [];
   private swaps: Button[] = [];
   private repeatBtn!: Button;
@@ -63,6 +66,8 @@ export class Combat extends Phaser.Scene {
     new Button(this, W - 222, 6, 60, 60, () => this.openHelp(), 32).set({ title: '?', tone: 'dark' });
     new Button(this, W - 154, 6, 140, 60, () => { if (!this.busy && !this.overlay) this.scene.start('camp'); }, 27).set({ title: 'Fuir', tone: 'dark' });
 
+    this.tip = new Tooltip(this);
+    this.input.on('gameout', () => this.tip.hide());
     this.marks = this.add.graphics().setDepth(5);
     const n = this.s.enemies.length;
     const col = W / n;
@@ -73,9 +78,9 @@ export class Combat extends Phaser.Scene {
     this.cards = this.add.graphics();
     this.s.heroes.forEach((h, i) => this.heroView(h, 14 + i * 174));
 
-    this.prompt = text(this, W / 2, 925, '', 26, T.parchment, { align: 'center' }).setOrigin(0.5);
-    for (let i = 0; i < 3; i++) this.actions.push(new Button(this, 14 + i * 233, 948, 226, 156, () => this.choose(i), 27));
-    for (let i = 0; i < 2; i++) this.swaps.push(new Button(this, 247 + i * 233, 1110, 226, 66, () => this.openSwap(i as 0 | 1), 24));
+    this.prompt = text(this, W / 2, 941, '', 26, T.parchment, { align: 'center' }).setOrigin(0.5);
+    for (let i = 0; i < 3; i++) this.actions.push(new Button(this, 14 + i * 233, 962, 226, 146, () => this.choose(i), 24, 'dessus', (show) => this.actionInfo(i, show)));
+    for (let i = 0; i < 2; i++) this.swaps.push(new Button(this, 247 + i * 233, 1116, 226, 64, () => this.openSwap(i as 0 | 1), 24));
     this.repeatBtn = new Button(this, 14, 1190, 340, 78, () => void this.repeat(), 29);
     this.endBtn = new Button(this, 366, 1190, 340, 78, () => void this.finishRound(), 29);
 
@@ -95,8 +100,8 @@ export class Combat extends Phaser.Scene {
     text(this, x, 488, e.name, 26, T.parchment, outline).setOrigin(0.5, 0);
     const bar = this.add.graphics();
     const hpText = text(this, x, 530, '', 22, T.parchment, outline).setOrigin(0.5);
-    const status = text(this, x, 554, '', 22, T.gold, { ...outline, align: 'center', wordWrap: { width: w } }).setOrigin(0.5, 0);
-    this.views.set(e.id, { x, y: 385, sprite, bar, hpText, status, barW: Math.min(w - 30, 180), barY: 520 });
+    const chips = this.add.container();
+    this.views.set(e.id, { x, y: 385, sprite, bar, hpText, chips, chipY: 551, perRow: Math.floor(w / (CHIP + 3)), barW: Math.min(w - 30, 180), barY: 520 });
     this.shownHp.set(e.id, e.hp);
     const g = this.add.graphics();
     this.bubbles.set(e.id, {
@@ -104,19 +109,102 @@ export class Combat extends Phaser.Scene {
       name: text(this, x, 92, '', 26, T.ink, { align: 'center', wordWrap: { width: w - 16 } }).setOrigin(0.5, 0),
       info: text(this, x, 126, '', 25, T.red, { align: 'center', wordWrap: { width: w - 16 }, lineSpacing: -3 }).setOrigin(0.5, 0),
     });
-    this.add.zone(x, 340, w, 540).setInteractive({ useHandCursor: true }).on('pointerup', () => this.tapUnit(e.id));
+    pressable(this.add.zone(x, 340, w, 540), { tap: () => this.tapUnit(e.id), info: (show, p) => this.unitInfo(e.id, show, p) });
   }
 
   private heroView(h: HeroUnit, x: number) {
     const cx = x + 84;
-    const sprite = this.add.image(cx, 716, h.id).setScale(5);
-    text(this, cx, 784, h.name, 25).setOrigin(0.5, 0);
+    const sprite = this.add.image(cx, 710, h.id).setScale(4.5);
+    text(this, cx, 768, h.name, 25).setOrigin(0.5, 0);
     const bar = this.add.graphics();
-    const hpText = text(this, cx, 827, '', 22, T.parchment, { stroke: '#1a1216', strokeThickness: 5 }).setOrigin(0.5);
-    const status = text(this, cx, 848, '', 21, T.green, { align: 'center', wordWrap: { width: 164 }, lineSpacing: -5 }).setOrigin(0.5, 0);
-    this.views.set(h.id, { x: cx, y: 716, sprite, bar, hpText, status, barW: 144, barY: 817 });
+    const hpText = text(this, cx, 811, '', 22, T.parchment, { stroke: '#1a1216', strokeThickness: 5 }).setOrigin(0.5);
+    const chips = this.add.container();
+    this.views.set(h.id, { x: cx, y: 710, sprite, bar, hpText, chips, chipY: 832, perRow: 3, barW: 144, barY: 801 });
     this.shownHp.set(h.id, h.hp);
-    this.add.zone(x, 648, 168, 252).setOrigin(0).setInteractive({ useHandCursor: true }).on('pointerup', () => this.tapUnit(h.id));
+    pressable(this.add.zone(x, 648, 168, 272).setOrigin(0), { tap: () => this.tapUnit(h.id), info: (show, p) => this.unitInfo(h.id, show, p) });
+  }
+
+  // ---------- Descriptifs ----------
+
+  private effects(id: string): Effect[] {
+    const u = findUnit(this.s, id)!;
+    const list = u.statuses.map((x) => ({ icon: STATUS_ICON[x.kind], turns: x.turns, ...describeStatus(x) }));
+    if (u.side === 'hero' && u.protectedBy) {
+      const who = findUnit(this.s, u.protectedBy)!.name;
+      list.unshift({ icon: STATUS_ICON.protege, turns: 1, name: 'Protégé', text: `${who} prend les coups à sa place`, good: true });
+    }
+    return list;
+  }
+
+  private chipPos(v: View, i: number, total: number) {
+    const row = Math.floor(i / v.perRow);
+    const inRow = Math.min(v.perRow, total - row * v.perRow);
+    const step = CHIP + 3;
+    return { x: v.x - ((inRow - 1) * step) / 2 + (i % v.perRow) * step, y: v.chipY + CHIP / 2 + row * step };
+  }
+
+  private drawChips(id: string) {
+    const v = this.views.get(id)!;
+    v.chips.removeAll(true);
+    const list = this.shownHp.get(id) === 0 ? [] : this.effects(id);
+    const g = this.add.graphics();
+    v.chips.add(g);
+    list.forEach((e, i) => {
+      const { x, y } = this.chipPos(v, i, list.length);
+      g.fillStyle(e.good ? C.green : C.red).fillRect(x - CHIP / 2, y - CHIP / 2, CHIP, CHIP);
+      v.chips.add(this.add.image(x, y, iconKey(e.icon)).setDisplaySize(CHIP - 6, CHIP - 6));
+      // Un piège reste posé jusqu'à ce qu'il serve : pas de durée.
+      if (e.turns < 50) v.chips.add(text(this, x + CHIP / 2 + 1, y + CHIP / 2 + 5, String(e.turns), 23, '#ffffff', { stroke: '#1a1216', strokeThickness: 7 }).setOrigin(1, 1));
+    });
+  }
+
+  private effectRow(e: Effect): TipRow {
+    const left = e.turns >= 50 ? "jusqu'au déclenchement" : e.turns === 1 ? 'ce tour' : `encore ${e.turns} tours`;
+    return { icon: iconKey(e.icon), title: `${e.name}, ${left}`, text: e.text, color: e.good ? T.green : T.redLight };
+  }
+
+  /** À la souris : l'effet survolé. Au doigt : tous les effets du personnage. */
+  private unitInfo(id: string, show: boolean, p: Phaser.Input.Pointer) {
+    if (!show || this.overlay || this.shownHp.get(id) === 0) { this.tip.hide(); return; }
+    const v = this.views.get(id)!;
+    const list = this.effects(id);
+    if (p.wasTouch) { this.showAllEffects(id); return; }
+    // Le pointeur est en pixels du canvas, la caméra est agrandie de RES.
+    const px = p.x / RES, py = p.y / RES;
+    const i = list.findIndex((_, k) => {
+      const c = this.chipPos(v, k, list.length);
+      return Math.abs(px - c.x) <= CHIP / 2 + 1 && Math.abs(py - c.y) <= CHIP / 2 + 1;
+    });
+    if (i < 0) { this.tip.hide(); return; }
+    this.tip.show(`${id}-${i}-${this.s.round}`, px, v.chipY, [this.effectRow(list[i])]);
+  }
+
+  private showAllEffects(id: string) {
+    const v = this.views.get(id)!;
+    const u = findUnit(this.s, id)!;
+    const rows = this.effects(id).map((e) => this.effectRow(e));
+    if (u.side === 'enemy') rows.unshift({ title: u.name, text: MONSTERS[u.monster].hint });
+    else if (!rows.length) rows.push({ title: u.name, text: 'Aucun effet en cours.' });
+    this.tip.show(`${id}-tout`, v.x, u.side === 'enemy' ? 500 : 640, rows);
+  }
+
+  private actionInfo(i: number, show: boolean) {
+    const h = this.hero;
+    if (!show || !h || this.overlay) { this.tip.hide(); return; }
+    const id = ['attaque', ...h.hero.slots][i];
+    const x = 127 + i * 233;
+    if (id === 'attaque') {
+      this.tip.show(`${h.id}-attaque`, x, 960, [{ title: CLASSES[h.hero.classId].attack, text: 'Dégâts x1 sur une cible. Toujours disponible.' }]);
+      return;
+    }
+    const sp = findSpell(id);
+    const rank = h.hero.ranks[id];
+    const wait = h.cooldowns[id] ?? 0;
+    const cd = spellCooldown(sp, rank);
+    this.tip.show(`${h.id}-${id}-${wait}`, x, 960, [{
+      icon: iconKey(id), title: `${sp.name}, rang ${rank}`,
+      text: `${sp.describe(rank)}.\nRecharge : ${cd} tour${cd > 1 ? 's' : ''}${wait ? `, prêt dans ${wait}` : ''}.`,
+    }]);
   }
 
   // ---------- Affichage ----------
@@ -139,10 +227,6 @@ export class Combat extends Phaser.Scene {
     v.hpText.setText(`${hp}/${u.maxHp}`);
   }
 
-  private statusLine(list: Status[]): string {
-    return list.map((x) => `${STATUS[x.kind][0]}${x.turns > 1 && x.turns < 50 ? ` ${x.turns}` : ''}`).join(', ');
-  }
-
   private refresh() {
     const s = this.s;
     const targets = this.targets();
@@ -154,7 +238,7 @@ export class Combat extends Phaser.Scene {
       const b = this.bubbles.get(e.id)!;
       const dead = this.shownHp.get(e.id) === 0;
       this.drawHp(e.id);
-      v.status.setText(this.statusLine(e.statuses));
+      this.drawChips(e.id);
       v.bar.setVisible(!dead); v.hpText.setVisible(!dead);
       const show = !dead && !this.busy;
       b.g.clear().setVisible(show); b.name.setVisible(show); b.info.setVisible(show);
@@ -171,12 +255,10 @@ export class Combat extends Phaser.Scene {
       const dead = this.shownHp.get(h.id) === 0;
       const isTarget = targets.includes(h.id);
       const on = h.id === this.heroId && !this.busy;
-      frame(this.cards, v.x - 84, 648, 168, 252, h.acted || dead ? C.night : C.panel, isTarget ? C.gold : on ? C.parchment : C.line, isTarget || on ? 6 : 4);
+      frame(this.cards, v.x - 84, 648, 168, 272, h.acted || dead ? C.night : C.panel, isTarget ? C.gold : on ? C.parchment : C.line, isTarget || on ? 6 : 4);
       v.sprite.setAlpha(h.acted && !dead ? 0.55 : 1).setAngle(dead ? 90 : 0).setTint(dead ? 0x66707a : 0xffffff);
       this.drawHp(h.id);
-      const shield = h.protectedBy ? 'Protégé' : '';
-      v.status.setText([shield, this.statusLine(h.statuses)].filter(Boolean).join(', '));
-      v.status.setColor(h.statuses.some((x) => !STATUS[x.kind][1]) ? T.redLight : T.green);
+      this.drawChips(h.id);
     }
 
     const h = this.hero;
@@ -193,7 +275,8 @@ export class Combat extends Phaser.Scene {
         const usable = free && canUse(s, h, id);
         this.actions[i].set({
           title: sp ? sp.name : CLASSES[h.hero.classId].attack,
-          sub: wait > 0 ? `Prêt dans ${wait} tour${wait > 1 ? 's' : ''}` : sp ? sp.describe(h.hero.ranks[id]) : 'Dégâts x1 sur une cible',
+          icon: iconKey(sp ? id : `attaque-${h.hero.classId}`),
+          count: wait,
           enabled: usable, selected: this.pending === id,
         });
       });
@@ -277,6 +360,7 @@ export class Combat extends Phaser.Scene {
     const h = this.hero;
     if (!h || this.busy || this.overlay) return;
     this.pending = null;
+    this.tip.hide();
     const known = CLASSES[h.hero.classId].spells.filter((x) => h.hero.ranks[x.id]);
     const { box, top } = modal(this, 220 + known.length * 116, `Changer un sort : ${h.name}`);
     const close = () => { box.destroy(); this.overlay = null; this.refresh(); };
@@ -284,7 +368,7 @@ export class Combat extends Phaser.Scene {
       const wait = h.cooldowns[sp.id] ?? 0;
       const here = h.hero.slots[slot] === sp.id;
       box.add(new Button(this, 56, top + 96 + i * 116, W - 112, 106, () => { equip(h.hero, slot, sp.id); persist(); close(); }, 30).set({
-        title: sp.name + (wait ? ` (prêt dans ${wait})` : ''), sub: sp.describe(h.hero.ranks[sp.id]), selected: here,
+        title: sp.name + (wait ? ` (prêt dans ${wait})` : ''), sub: sp.describe(h.hero.ranks[sp.id]), selected: here, icon: iconKey(sp.id),
       }));
     });
     box.add(new Button(this, 230, top + 108 + known.length * 116, 260, 80, close, 28).set({ title: 'Fermer', tone: 'dark' }));
@@ -296,6 +380,7 @@ export class Combat extends Phaser.Scene {
   private wait(ms: number) { return new Promise<void>((r) => this.time.delayedCall(ms, r)); }
 
   private async play(a: PlayerAction, thenContinue = true) {
+    this.tip.hide();
     const ev = act(this.s, a);
     if (!ev.length) return;
     this.current.push(a);
@@ -326,6 +411,7 @@ export class Combat extends Phaser.Scene {
 
   private async finishRound() {
     if (this.busy || this.overlay || this.s.outcome !== 'encours') return;
+    this.tip.hide();
     this.pending = null;
     this.busy = true;
     const ev = endRound(this.s);

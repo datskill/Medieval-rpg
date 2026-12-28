@@ -35,7 +35,7 @@ npm run build    # un seul fichier : dist/index.html
   - `combat.ts` : déroulé d'un combat
   - `progression.ts` : niveaux, points de sort, sauvegarde
 - `src/scenes` : l'auberge et l'écran de combat, avec [Phaser](https://phaser.io)
-- `src/art.ts` : sprites et décors provisoires, dessinés par le code
+- `src/art.ts` et `src/icons.ts` : sprites, décors et icônes provisoires, dessinés par le code
 - `tests` : tests des règles, et simulation des dix combats par deux joueurs automatiques
 
 La partie est sauvegardée dans le navigateur. Police : Jersey 15 (licence OFL).

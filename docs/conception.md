@@ -128,6 +128,12 @@ Au niveau 8, un personnage a reçu 7 points. Tout apprendre en coûte 4 et tout 
 
 **Redistribution :** gratuite et illimitée à l’auberge, pour encourager à tester différents builds. Tous les points d’un personnage lui sont rendus ; il garde ses deux sorts de départ au rang 1. La classe, elle, reste définitive.
 
+### Icônes et descriptifs
+
+- **Sorts :** une icône et un nom court. Pendant la recharge, l’icône s’assombrit et affiche les tours d’attente.
+- **Effets :** des icônes sous la barre de vie, avec les tours restants. Cadre vert pour un bonus, rouge pour un malus.
+- **Descriptif :** au survol de la souris sur PC, par un appui long sur mobile. Un appui long ne lance jamais le sort.
+
 ### Sorts des quatre premières classes
 
 Chaque personnage débute avec les deux premiers sorts de sa classe. Les quatre autres s’apprennent avec des points de sort, dans l’ordre voulu.

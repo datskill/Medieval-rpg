@@ -1,4 +1,4 @@
-import type { ClassDef, ClassId, MonsterId, RaceDef, RaceId, SpellDef } from './types';
+import type { ClassDef, ClassId, MonsterId, RaceDef, RaceId, SpellDef, Status } from './types';
 
 export const MAX_LEVEL = 8;
 export const MAX_RANK = 3;
@@ -128,3 +128,28 @@ export const ENCOUNTERS: { title: string; monsters: MonsterId[]; hp?: number; po
   { title: 'Le camp des routiers', monsters: ['routier', 'loup', 'routier'], hp: 1.6, power: 1.6 },
   { title: 'Ce que la rivière a rendu', monsters: ['noye', 'noye', 'routier'], hp: 1.6, power: 1.45 },
 ];
+
+/** Nom et explication d'un effet, avec sa valeur réelle. */
+export function describeStatus(x: Status): { name: string; text: string; good: boolean } {
+  const v = pct(x.value);
+  const pv = Math.max(1, Math.round(x.value));
+  switch (x.kind) {
+    case 'poison': return { name: 'Poison', text: `Perd ${pv} PV à la fin du tour`, good: false };
+    case 'saignement': return { name: 'Saignement', text: `Perd ${pv} PV à la fin du tour`, good: false };
+    case 'regen': return { name: 'Tisane', text: `Récupère ${pv} PV à la fin du tour`, good: true };
+    case 'marque': return { name: 'Marqué', text: `Subit ${v} de dégâts en plus`, good: false };
+    case 'ecorce': return { name: 'Écorce de saule', text: `Subit ${v} de dégâts en moins`, good: true };
+    case 'chant': return { name: 'Chant de marche', text: `Inflige ${v} de dégâts en plus`, good: true };
+    case 'moquerie': return { name: 'Vexé', text: `Inflige ${v} de dégâts en moins`, good: false };
+    case 'aveugle': return { name: 'Aveuglé', text: `A ${v} de chances de rater`, good: false };
+    case 'sommeil': return { name: 'Endormi', text: "N'agit pas, se réveille s'il est frappé", good: false };
+    case 'mur': return { name: 'Mur de bois', text: `Subit ${v} de dégâts en moins`, good: true };
+    case 'ligne': return { name: 'Tenir la ligne', text: `Subit ${v} de dégâts en moins`, good: true };
+    case 'provocation': return { name: 'Provocation', text: `Attire tous les coups${x.value ? `, subit ${v} de dégâts en moins` : ''}`, good: true };
+    case 'riposte': return { name: 'Riposte', text: `Renvoie ${v} des dégâts reçus`, good: true };
+    case 'piege': return { name: 'Piège à loup', text: `Environ ${pv} dégâts au prochain ennemi qui attaque`, good: true };
+    case 'elan': return { name: 'Paré', text: `Subit ${v} de dégâts en moins`, good: true };
+    case 'rage': return { name: 'Enragé', text: `Inflige ${v} de dégâts en plus`, good: true };
+    case 'garde': return { name: 'En garde', text: `Subit ${v} de dégâts en moins`, good: true };
+  }
+}
