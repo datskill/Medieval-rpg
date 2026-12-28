@@ -126,6 +126,8 @@ Chaque niveau augmente les caractéristiques de base et donne un point de sort p
 
 Au niveau 8, un personnage a reçu 7 points. Tout apprendre en coûte 4 et tout améliorer 12 : il faut donc choisir entre polyvalence et sorts puissants.
 
+**Redistribution :** gratuite et illimitée à l’auberge, pour encourager à tester différents builds. Tous les points d’un personnage lui sont rendus ; il garde ses deux sorts de départ au rang 1. La classe, elle, reste définitive.
+
 ### Sorts des quatre premières classes
 
 Chaque personnage débute avec les deux premiers sorts de sa classe. Les quatre autres s’apprennent avec des points de sort, dans l’ordre voulu.
@@ -199,7 +201,7 @@ Chaque nuit donne droit à un plat et une boisson, actifs jusqu’à la nuit sui
 
 ### Lieux d’une ville
 
-- **Auberge :** repos, repas, rumeurs, rencontres.
+- **Auberge :** repos, repas, coffre, points de sort, rumeurs, rencontres.
 - **Marché :** achat, vente et spécialité locale.
 - **Atelier :** fabrication et amélioration.
 - **Panneau d’annonces :** quêtes secondaires.
@@ -217,6 +219,21 @@ Les meilleurs objets se fabriquent ; les monstres donnent surtout des matériaux
 | Légendaire | 3 et un effet unique | Atelier, avec une relique de fin de chapitre |
 
 Quatre métiers couvrent les besoins : forge (armes, armures), cuir et tissu (tenues), herboristerie (remèdes) et cuisine (provisions). Les recettes s’obtiennent chez les marchands, par les quêtes et dans les donjons.
+
+### Sac et coffre
+
+Aucun objet n’a de poids. L’équipe partage un sac généreux et dispose d’un coffre dans chaque auberge.
+
+|  | Sac de l’équipe | Coffre |
+| --- | --- | --- |
+| Capacité | 100 emplacements | Illimitée |
+| Empilement | 99 matériaux ou provisions identiques | Sans limite |
+| Accès | Partout, hors combat | Dans toutes les auberges, avec le même contenu |
+
+- **Atelier :** il utilise directement les matériaux du sac et du coffre.
+- **Rangement rapide :** un bouton envoie tous les matériaux au coffre.
+- **Objets de quête :** ils ont leur propre onglet et ne prennent pas de place.
+- **Sac plein :** le butin en trop part au coffre, rien n’est perdu.
 
 ## Quêtes et chapitre 1
 
@@ -286,6 +303,7 @@ Elle contient le chapitre 1 complet, soit une à deux heures de jeu visées, et 
 | Quêtes | 6 étapes principales, 3 secondaires |  |
 | Raretés | Commun, peu commun, rare | Épique, légendaire |
 | Métiers | Forge, herboristerie | Cuir et tissu, cuisine |
+| Stockage | Sac de l’équipe et coffre |  |
 | Donjon | La mine, dessinée à la main | Génération aléatoire, Souterrains |
 | Sauvegarde | Automatique dans le navigateur, avec export en fichier | Compte en ligne |
 
@@ -307,7 +325,7 @@ Chaque étape doit passer son critère avant de lancer la suivante.
 ## Points à trancher
 
 - [ ] **Titre du jeu.** Aucun pour l’instant.
-- [ ] **Points de sort.** Peut-on les redistribuer ? Proposition : oui, à l’auberge, contre de l’argent.
+- [ ] **Spécialisation.** Peut-on en changer aussi ? Proposition : oui, gratuitement à l’auberge, comme les points de sort.
 
 ## Choix validés
 
