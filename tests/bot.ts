@@ -1,4 +1,4 @@
-import { act, canUse, createCombat, effectiveTarget, endRound, previewDamage, validTargets } from '../src/engine/combat';
+import { act, canUse, createCombat, effectiveTarget, endRound, previewDamage, seriesFight, validTargets } from '../src/engine/combat';
 import { equip } from '../src/engine/progression';
 import type { CombatState, Hero, HeroUnit } from '../src/engine/types';
 
@@ -64,7 +64,7 @@ export const careful: Bot = (s) => {
 };
 
 export function play(party: Hero[], encounter: number, seed: number, bot: Bot) {
-  const s = createCombat(structuredClone(party), encounter, seed);
+  const s = createCombat(structuredClone(party), seriesFight(encounter), seed);
   while (s.outcome === 'encours' && s.round < 40) {
     bot(s);
     endRound(s);

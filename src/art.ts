@@ -68,7 +68,7 @@ const SPRITES: Record<string, R[]> = {
   ],
 };
 
-function canvas(scene: Phaser.Scene, key: string, w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
+export function canvas(scene: Phaser.Scene, key: string, w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
   if (scene.textures.exists(key)) return;
   const tex = scene.textures.createCanvas(key, w, h)!;
   draw(tex.getContext());
@@ -87,11 +87,13 @@ export function makeTextures(scene: Phaser.Scene) {
     });
   }
   canvas(scene, 'riviere', 120, 96, drawRiver);
+  canvas(scene, 'foret', 120, 96, drawForest);
+  canvas(scene, 'champs', 120, 96, drawFields);
   canvas(scene, 'auberge', 120, 58, drawInn);
 }
 
 /** Petit bruit stable, pour semer étoiles, herbes et reflets. */
-const noise = (n: number) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
+export const noise = (n: number) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
 
 function drawRiver(c: CanvasRenderingContext2D) {
   const rect = (x: number, y: number, w: number, h: number, col: string) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
@@ -123,4 +125,34 @@ function drawInn(c: CanvasRenderingContext2D) {
   rect(88, 17, 26, 2, '#2d1b14'); rect(90, 11, 4, 6, '#a5743f'); rect(97, 12, 3, 5, '#6f9a4a'); rect(103, 10, 5, 7, '#7c8590');
   rect(86, 33, 30, 2, '#2d1b14'); rect(88, 26, 9, 7, '#8a5a34'); rect(88, 28, 9, 1, '#2d1b14'); rect(100, 27, 5, 6, '#c99655');
   rect(0, 52, 120, 6, '#2d1b14'); rect(0, 52, 120, 1, '#6d4630');
+}
+
+function drawForest(c: CanvasRenderingContext2D) {
+  const rect = (x: number, y: number, w: number, h: number, col: string) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+  rect(0, 0, 120, 96, '#16302f');
+  ['#1d3d3a', '#2a5148', '#3b6a55', '#58865f'].forEach((col, i) => rect(18 + i * 9, 10 + i * 7, 84 - i * 18, 56 - i * 7, col));
+  rect(52, 42, 16, 24, '#86a869');
+  for (let i = 0; i < 16; i++) { const x = noise(i + 31) * 120; rect(x, 0, 2 + noise(i) * 3, 66, i % 2 ? '#1a3432' : '#214340'); }
+  for (const [x, w] of [[-3, 12], [16, 8], [30, 5], [86, 6], [98, 9], [112, 12]]) {
+    rect(x, 0, w, 68, '#2c241f'); rect(x, 0, 2, 68, '#40332a');
+    for (let k = 0; k < 6; k++) rect(x + 3 + noise(k + x) * (w - 5), 8 + k * 10, 1, 5, '#1d1714');
+  }
+  for (let i = 0; i < 40; i++) rect(noise(i + 80) * 126 - 6, noise(i + 120) * 16 - 4, 14, 6, i % 2 ? '#14292a' : '#1c3a37');
+  rect(0, 65, 120, 31, '#2f3f28'); rect(0, 65, 120, 1, '#51653a');
+  for (let i = 0; i < 80; i++) rect(noise(i + 200) * 120, 67 + noise(i + 300) * 28, 1, 2, i % 3 ? '#465a32' : '#232e1f');
+  for (let i = 0; i < 9; i++) { const x = noise(i + 500) * 118, y = 70 + noise(i + 520) * 22; rect(x, y, 3, 1, '#b8482e'); rect(x + 1, y + 1, 1, 1, '#efe0b4'); }
+}
+
+function drawFields(c: CanvasRenderingContext2D) {
+  const rect = (x: number, y: number, w: number, h: number, col: string) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+  ['#3f6f8f', '#5588a0', '#74a2ab', '#9dbdaf', '#d3d3a4', '#f0d58c'].forEach((col, i) => rect(0, i * 7, 120, i === 5 ? 20 : 8, col));
+  for (const [x, y, w] of [[10, 9, 22], [16, 7, 10], [70, 15, 28], [78, 13, 12], [48, 24, 18]]) rect(x, y, w, 3, '#e9ead2');
+  for (let x = 0; x < 120; x++) rect(x, 42 - 5 * Math.sin(x / 21 + 1), 1, 30, '#7f9a5b');
+  rect(80, 27, 10, 12, '#a08b6d'); rect(78, 24, 14, 4, '#8f3b22'); rect(84, 17, 3, 8, '#a08b6d'); rect(83, 14, 5, 3, '#8f3b22'); rect(84, 33, 3, 6, '#3c2b20');
+  for (let x = 0; x < 120; x++) rect(x, 50 - 3 * Math.sin(x / 13), 1, 18, '#94a350');
+  for (let x = 0; x < 120; x += 2) rect(x, 52 + (x % 6 ? 0 : 1), 1, 13, x % 4 ? '#e2bb4e' : '#c0953a');
+  for (let i = 0; i < 5; i++) { rect(i * 28 + 5, 57, 2, 11, '#6b4427'); } rect(0, 59, 120, 1, '#8a5a34'); rect(0, 63, 120, 1, '#8a5a34');
+  rect(0, 66, 120, 30, '#5a7038'); rect(0, 66, 120, 1, '#86984a');
+  for (let i = 0; i < 90; i++) rect(noise(i + 200) * 120, 68 + noise(i + 300) * 27, 1, 2, i % 3 ? '#718a45' : '#465a2f');
+  for (let i = 0; i < 9; i++) rect(noise(i + 610) * 118, 70 + noise(i + 640) * 22, 1, 1, i % 2 ? '#efe0b4' : '#d8482e');
 }

@@ -1,11 +1,13 @@
 import Phaser from 'phaser';
 import {
-  act, canUse, createCombat, effectiveTarget, endRound, findUnit, needsTarget, previewDamage, repeatAction, validTargets,
+  act, canUse, createCombat, effectiveTarget, endRound, findUnit, needsTarget, previewDamage, repeatAction, seriesFight, validTargets,
 } from '../engine/combat';
 import { CLASSES, describeStatus, ENCOUNTERS, findSpell, MONSTERS, spellCooldown } from '../engine/data';
 import { equip, levelUp } from '../engine/progression';
 import type { CombatEvent, CombatState, EnemyUnit, HeroUnit, PlayerAction } from '../engine/types';
-import { persist, store } from '../store';
+import { condition, fleeFight, itemLine, loseFight, spawnFight, winFight } from '../engine/journey';
+import { regionAt, SPAWNS, type Spawn } from '../engine/map';
+import { persist, persistJourney, store, travel } from '../store';
 import { iconKey, STATUS_ICON } from '../icons';
 import { Button, C, calm, frame, helpModal, modal, pressable, RES, setupCamera, T, text, type TipRow, Tooltip, W } from '../ui';
 
@@ -28,8 +30,13 @@ interface View {
   barY: number;
 }
 
+/** Série des dix combats, ou rencontre faite sur la carte. */
+export type CombatData = { mode: 'serie' } | { mode: 'voyage'; spawnId: string };
+
 export class Combat extends Phaser.Scene {
   private s!: CombatState;
+  /** Rencontre en cours sur la carte, ou null pendant la série. */
+  private spawn: Spawn | null = null;
   private views = new Map<string, View>();
   private shownHp = new Map<string, number>();
   private bubbles = new Map<string, { g: Phaser.GameObjects.Graphics; name: Phaser.GameObjects.Text; info: Phaser.GameObjects.Text; w: number }>();
@@ -53,18 +60,23 @@ export class Combat extends Phaser.Scene {
 
   constructor() { super('combat'); }
 
-  create() {
+  create(data: CombatData) {
     setupCamera(this);
+    this.spawn = data.mode === 'voyage' ? SPAWNS.find((x) => x.id === data.spawnId)! : null;
     this.views.clear(); this.shownHp.clear(); this.bubbles.clear();
     this.actions = []; this.swaps = []; this.last = []; this.current = [];
     this.pending = null; this.busy = false; this.overlay = null;
-    this.s = createCombat(store.save.party, store.save.next, Date.now());
+    const j = travel.journey;
+    const fight = this.spawn ? spawnFight(this.spawn) : seriesFight(store.save.next);
+    this.s = this.spawn && j ? createCombat(j.party, fight, Date.now(), condition(j)) : createCombat(store.save.party, fight, Date.now());
+    const region = this.spawn ? regionAt(this.spawn.y) : 'riviere';
+    const backdrop = region === 'foret' ? 'foret' : region === 'chemin' ? 'champs' : 'riviere';
 
-    this.add.image(W / 2, 0, 'riviere').setOrigin(0.5, 0).setScale(6.5);
+    this.add.image(W / 2, 0, backdrop).setOrigin(0.5, 0).setScale(6.5);
     this.add.rectangle(0, 0, W, 72, 0x0b171b, 0.82).setOrigin(0);
     this.header = text(this, 20, 18, '', 28);
     new Button(this, W - 222, 6, 60, 60, () => this.openHelp(), 32).set({ title: '?', tone: 'dark' });
-    new Button(this, W - 154, 6, 140, 60, () => { if (!this.busy && !this.overlay) this.scene.start('camp'); }, 27).set({ title: 'Fuir', tone: 'dark' });
+    new Button(this, W - 154, 6, 140, 60, () => this.flee(), 27).set({ title: 'Fuir', tone: 'dark', enabled: !this.spawn?.boss });
 
     this.tip = new Tooltip(this);
     this.input.on('gameout', () => this.tip.hide());
@@ -85,7 +97,7 @@ export class Combat extends Phaser.Scene {
     this.endBtn = new Button(this, 366, 1190, 340, 78, () => void this.finishRound(), 29);
 
     this.input.keyboard?.on('keydown', (ev: KeyboardEvent) => this.onKey(ev.key));
-    this.log.setText(ENCOUNTERS[store.save.next].title);
+    this.log.setText(fight.title);
     this.selectNext();
     this.refresh();
   }
@@ -230,7 +242,7 @@ export class Combat extends Phaser.Scene {
   private refresh() {
     const s = this.s;
     const targets = this.targets();
-    this.header.setText(`Combat ${store.save.next + 1}/${ENCOUNTERS.length}   Tour ${s.round}`);
+    this.header.setText(this.spawn ? `Niveau ${this.spawn.level}   Tour ${s.round}` : `Combat ${store.save.next + 1}/${ENCOUNTERS.length}   Tour ${s.round}`);
 
     this.marks.clear();
     for (const e of s.enemies) {
@@ -367,12 +379,20 @@ export class Combat extends Phaser.Scene {
     known.forEach((sp, i) => {
       const wait = h.cooldowns[sp.id] ?? 0;
       const here = h.hero.slots[slot] === sp.id;
-      box.add(new Button(this, 56, top + 96 + i * 116, W - 112, 106, () => { equip(h.hero, slot, sp.id); persist(); close(); }, 30).set({
+      box.add(new Button(this, 56, top + 96 + i * 116, W - 112, 106, () => { equip(h.hero, slot, sp.id); if (this.spawn) persistJourney(); else persist(); close(); }, 30).set({
         title: sp.name + (wait ? ` (prêt dans ${wait})` : ''), sub: sp.describe(h.hero.ranks[sp.id]), selected: here, icon: iconKey(sp.id),
       }));
     });
     box.add(new Button(this, 230, top + 108 + known.length * 116, 260, 80, close, 28).set({ title: 'Fermer', tone: 'dark' }));
     this.overlay = box;
+  }
+
+  private flee() {
+    if (this.busy || this.overlay) return;
+    if (!this.spawn) { this.scene.start('camp', {}); return; }
+    fleeFight(travel.journey!, this.s);
+    persistJourney();
+    this.scene.start('carte', { fled: this.spawn.id });
   }
 
   // ---------- Déroulé ----------
@@ -490,23 +510,48 @@ export class Combat extends Phaser.Scene {
   private showResult() {
     this.refresh();
     const win = this.s.outcome === 'victoire';
-    let lines: string[];
-    if (win) {
-      const leveled = store.save.party.filter((h) => levelUp(h)).length > 0;
-      store.save.next++;
-      persist();
-      const down = this.s.heroes.filter((h) => h.hp <= 0).length;
-      lines = [
-        `Gagné en ${this.s.round} tour${this.s.round > 1 ? 's' : ''}.`,
-        down ? `${down} compagnon${down > 1 ? 's' : ''} à terre, relevé${down > 1 ? 's' : ''} après le combat.` : "Personne n'est tombé.",
-        leveled ? `Niveau ${store.save.party[0].level} ! Un point de sort pour chacun.` : 'Niveau maximum atteint.',
-      ];
-    } else {
-      lines = ["L'équipe se réveille à l'auberge.", 'Regarde les coups annoncés, essaie d\'autres sorts et redistribue tes points : c\'est gratuit.'];
-    }
-    const { box, top } = modal(this, 460, win ? 'Victoire' : 'Défaite');
-    box.add(text(this, W / 2, top + 108, lines.join('\n\n'), 28, T.parchment, { align: 'center', wordWrap: { width: W - 140 } }).setOrigin(0.5, 0));
-    box.add(new Button(this, 160, top + 350, 400, 84, () => this.scene.start('camp'), 32).set({ title: "Retour à l'auberge", tone: 'red' }));
+    const lines = this.spawn ? this.settleJourney(this.spawn, win) : this.settleSeries(win);
+    const leave = () => {
+      if (!this.spawn) this.scene.start('camp', {});
+      else if (win) this.scene.start('carte', {});
+      else this.scene.start('auberge-menu');
+    };
+    const { box, top } = modal(this, 500, win ? 'Victoire' : 'Défaite');
+    box.add(text(this, W / 2, top + 104, lines.join('\n\n'), 28, T.parchment, { align: 'center', wordWrap: { width: W - 140 }, lineSpacing: -2 }).setOrigin(0.5, 0));
+    box.add(new Button(this, 160, top + 394, 400, 80, leave, 32).set({ title: this.spawn && win ? 'Reprendre la route' : "Retour à l'auberge", tone: 'red' }));
     this.overlay = box;
+  }
+
+  private settleSeries(win: boolean): string[] {
+    if (!win) return ["L'équipe se réveille à l'auberge.", "Regarde les coups annoncés, essaie d'autres sorts et redistribue tes points : c'est gratuit."];
+    const leveled = store.save.party.filter((h) => levelUp(h)).length > 0;
+    store.save.next++;
+    persist();
+    const down = this.s.heroes.filter((h) => h.hp <= 0).length;
+    return [
+      `Gagné en ${this.s.round} tour${this.s.round > 1 ? 's' : ''}.`,
+      down ? `${down} compagnon${down > 1 ? 's' : ''} à terre, relevé${down > 1 ? 's' : ''} après le combat.` : "Personne n'est tombé.",
+      leveled ? `Niveau ${store.save.party[0].level} ! Un point de sort pour chacun.` : 'Niveau maximum atteint.',
+    ];
+  }
+
+  private settleJourney(spawn: Spawn, win: boolean): string[] {
+    const j = travel.journey!;
+    if (!win) {
+      const { lost, levels } = loseFight(j);
+      persistJourney();
+      return [
+        `Des paysans ont ramené l'équipe au bourg.${lost ? ` ${lost} denier${lost > 1 ? 's' : ''} en moins.` : ''}`,
+        levels ? `Niveau ${j.party[0].level} ! Pense à dépenser tes points de sort.` : 'Objets et expérience sont conservés.',
+      ];
+    }
+    const r = winFight(j, spawn.id, this.s, Math.random);
+    persistJourney();
+    const loot = itemLine(r.items);
+    const lines = [`+${r.xp} expérience${r.coins ? `, +${r.coins} denier${r.coins > 1 ? 's' : ''}` : ''}`];
+    if (loot) lines.push(loot);
+    if (spawn.boss) lines.push(`La rivière se tait enfin, après ${j.nights} nuit${j.nights > 1 ? 's' : ''}. C'est la fin de ce prototype. Bravo !`);
+    else if (r.levels) lines.push("Niveau gagné ! Dors à l'auberge pour le valider.");
+    return lines;
   }
 }

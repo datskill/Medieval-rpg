@@ -50,6 +50,20 @@ const SPELL_ICONS: Record<string, [bg: string, draw: Draw]> = {
   garde: ['#2b3440', (r) => { bigShield(r, '#5a4a3f'); r(7, 3, 2, 9, Y); r(4, 5, 8, 2, Y); }],
 };
 
+/** Objets : même grille, sans fond, pour servir aussi sur la carte. */
+const ITEM_ICONS: Record<string, Draw> = {
+  sauge: (r) => { r(7, 5, 2, 10, VD); r(3, 3, 4, 4, V); r(9, 1, 4, 4, V); r(2, 8, 5, 3, V); r(9, 7, 5, 3, V); r(6, 1, 2, 3, P); r(4, 4, 1, 2, W); r(10, 2, 1, 2, W); },
+  racine: (r, l) => { r(5, 1, 3, 3, V); r(9, 0, 3, 4, V); r(6, 4, 4, 5, B); l(6, 8, 2, 14, B, 2); l(9, 8, 13, 13, B, 2); r(7, 9, 2, 6, D); r(7, 5, 1, 3, '#b07a48'); },
+  vase: (r) => { r(7, 7, 2, 8, VD); r(4, 2, 8, 6, '#7fa79a'); r(5, 1, 2, 2, C); r(9, 1, 2, 2, C); r(6, 3, 4, 4, '#d7f58a'); r(7, 4, 2, 2, K); r(3, 11, 4, 2, VD); },
+  fer: (r) => { r(2, 6, 12, 8, G); r(4, 4, 8, 3, G); r(4, 5, 4, 3, S); r(9, 8, 3, 2, '#b5562e'); r(4, 11, 3, 2, '#b5562e'); r(10, 12, 3, 1, D); },
+  peau: (r) => { r(4, 2, 8, 11, '#7d7a82'); r(2, 3, 12, 3, '#7d7a82'); r(2, 10, 12, 3, '#7d7a82'); r(6, 4, 4, 7, '#a5a2aa'); r(7, 13, 2, 2, '#7d7a82'); },
+  croc: (r) => { r(4, 2, 7, 3, W); r(5, 5, 5, 3, W); r(6, 8, 4, 3, W); r(7, 11, 2, 3, W); r(4, 2, 7, 1, '#c9b48c'); r(9, 3, 1, 6, '#c9b48c'); },
+  etoffe: (r) => { r(2, 4, 12, 9, '#6a5a74'); r(2, 4, 12, 2, '#8d7c98'); r(4, 7, 1, 5, '#4a3d52'); r(8, 7, 1, 5, '#4a3d52'); r(11, 6, 1, 6, '#4a3d52'); r(12, 12, 2, 2, '#6a5a74'); },
+  perle: (r) => { r(5, 3, 6, 10, C); r(3, 5, 10, 6, C); r(5, 5, 3, 3, W); r(9, 10, 2, 1, '#2f6f9a'); },
+  ration: (r) => { r(2, 6, 12, 6, '#c98a3f'); r(3, 5, 10, 1, '#e0a95c'); r(4, 12, 8, 1, D); r(5, 7, 1, 3, W); r(8, 7, 1, 3, W); r(11, 7, 1, 3, W); },
+  denier: (r) => { r(5, 2, 6, 12, Y); r(3, 4, 10, 8, Y); r(7, 4, 2, 8, '#a86f1d'); r(5, 7, 6, 2, '#a86f1d'); r(5, 3, 2, 2, W); },
+};
+
 export const STATUS_ICON: Record<StatusKind | 'protege', string> = {
   poison: 'poison', saignement: 'saignement', rage: 'rage', garde: 'garde',
   regen: 'tisane', marque: 'marque', ecorce: 'ecorce', chant: 'chant', moquerie: 'moquerie', aveugle: 'poudre', sommeil: 'berceuse',
@@ -59,14 +73,17 @@ export const STATUS_ICON: Record<StatusKind | 'protege', string> = {
 export const iconKey = (id: string) => `icone-${id}`;
 
 export function makeIcons(scene: Phaser.Scene) {
-  for (const [id, [bg, draw]] of Object.entries(SPELL_ICONS)) {
+  const all: [string, string | null, Draw][] = [
+    ...Object.entries(SPELL_ICONS).map(([id, [bg, draw]]): [string, string, Draw] => [id, bg, draw]),
+    ...Object.entries(ITEM_ICONS).map(([id, draw]): [string, null, Draw] => [id, null, draw]),
+  ];
+  for (const [id, bg, draw] of all) {
     if (scene.textures.exists(iconKey(id))) continue;
     const tex = scene.textures.createCanvas(iconKey(id), 18, 18)!;
     const c = tex.getContext();
-    c.fillStyle = bg;
-    c.fillRect(0, 0, 18, 18);
+    if (bg) { c.fillStyle = bg; c.fillRect(0, 0, 18, 18); }
     // Une première passe à l'encre, décalée, détache le dessin du fond.
-    for (const [dx, dy, ink] of [[1, 2, true], [2, 1, true], [1, 1, false]] as const) {
+    for (const [dx, dy, ink] of [[1, 2, true], [2, 1, true], [1, 0, true], [0, 1, true], [1, 1, false]] as const) {
       const r: Rect = (x, y, w, h, col) => { c.fillStyle = ink ? K : col; c.fillRect(x + dx, y + dy, w, h); };
       const l: Line = (x0, y0, x1, y1, col, size = 1) => {
         const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));

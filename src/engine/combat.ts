@@ -1,7 +1,7 @@
 import { CLASSES, ENCOUNTERS, findSpell, MONSTERS, rankMult, spellCooldown, TUNING, V } from './data';
 import { heroMaxHp, heroPower } from './progression';
 import type {
-  CombatEvent, CombatState, EnemyUnit, Hero, HeroUnit, Intent, MonsterId, PlayerAction, StatusKind, Unit,
+  CombatEvent, CombatState, EnemyUnit, Fight, Hero, HeroUnit, Intent, MonsterId, PartyCondition, PlayerAction, StatusKind, Unit,
 } from './types';
 
 /** Générateur pseudo-aléatoire déterministe : même graine, même combat. */
@@ -24,10 +24,23 @@ function addStatus(u: Unit, kind: StatusKind, value: number, turns: number) {
   u.statuses.push({ kind, value, turns });
 }
 
-export function createCombat(party: Hero[], encounter: number, seed: number): CombatState {
-  const def = ENCOUNTERS[encounter];
-  const hpScale = (1 + TUNING.hpPerStep * encounter) * (def.hp ?? 1);
-  const powScale = (1 + TUNING.powerPerStep * encounter) * (def.power ?? 1);
+function startHp(hero: Hero, cond?: PartyCondition) {
+  const maxHp = Math.round(heroMaxHp(hero) * (cond?.maxHp ?? 1));
+  return { maxHp, hp: cond ? Math.min(maxHp, Math.max(1, cond.hp[hero.id] ?? maxHp)) : maxHp };
+}
+
+/** Rencontre n de la série des dix combats. */
+export function seriesFight(n: number): Fight {
+  const def = ENCOUNTERS[n];
+  return {
+    title: def.title, monsters: def.monsters,
+    hp: (1 + TUNING.hpPerStep * n) * (def.hp ?? 1),
+    power: (1 + TUNING.powerPerStep * n) * (def.power ?? 1),
+  };
+}
+
+export function createCombat(party: Hero[], fight: Fight, seed: number, cond?: PartyCondition): CombatState {
+  const def = fight;
   const counts: Partial<Record<MonsterId, number>> = {};
   const totals: Partial<Record<MonsterId, number>> = {};
   def.monsters.forEach((m) => (totals[m] = (totals[m] ?? 0) + 1));
@@ -37,17 +50,18 @@ export function createCombat(party: Hero[], encounter: number, seed: number): Co
     rng: seeded(seed),
     heroes: party.map((hero) => ({
       side: 'hero', id: hero.id, name: hero.name, hero,
-      hp: heroMaxHp(hero), maxHp: heroMaxHp(hero), power: heroPower(hero),
+      ...startHp(hero, cond), power: heroPower(hero),
       statuses: [], acted: false, cooldowns: {}, protectedBy: null,
+      dealt: cond?.dealt ?? 1, healing: cond?.healing ?? 1,
     })),
     enemies: def.monsters.map((m, i) => {
       const d = MONSTERS[m];
       const n = (counts[m] = (counts[m] ?? 0) + 1);
-      const hp = Math.round(d.hp * hpScale);
+      const hp = Math.round(d.hp * fight.hp);
       return {
         side: 'enemy', id: `e${i}`, monster: m,
         name: totals[m]! > 1 ? `${d.name} ${n}` : d.name,
-        hp, maxHp: hp, power: d.power * powScale,
+        hp, maxHp: hp, power: d.power * fight.power,
         statuses: [], intent: null, redirectTo: null, redirectBonus: 1,
         // Décalé pour varier, mais jamais de coup lourd dès le premier tour.
         step: i % 2,
@@ -202,7 +216,7 @@ export function act(s: CombatState, a: PlayerAction): CombatEvent[] {
   const ev: CombatEvent[] = [];
   const target = findUnit(s, a.targetId);
   const power = h.power;
-  const strike = (u: Unit, mult: number, note?: string) => hurt(s, u, power * mult * outgoing(h), ev, { note });
+  const strike = (u: Unit, mult: number, note?: string) => hurt(s, u, power * mult * outgoing(h) * h.dealt, ev, { note });
   h.acted = true;
 
   if (a.actionId === 'attaque') {
@@ -236,8 +250,8 @@ export function act(s: CombatState, a: PlayerAction): CombatEvent[] {
     case 'riposte': addStatus(h, 'riposte', V.riposte * m, 1); say(h, 'Riposte prête'); break;
     case 'ligne': alive(s.heroes).forEach((x) => { addStatus(x, 'ligne', V.ligne * m, 1); say(x, 'Protégé'); }); break;
     case 'epieu': strike(target!, V.epieu * m); break;
-    case 'piege': addStatus(h, 'piege', power * V.piege * m * outgoing(h), 99); say(h, 'Piège posé'); break;
-    case 'chien': addStatus(target!, 'saignement', power * V.chien * m * outgoing(h), 3); say(target!, 'Saignement'); break;
+    case 'piege': addStatus(h, 'piege', power * V.piege * m * outgoing(h) * h.dealt, 99); say(h, 'Piège posé'); break;
+    case 'chien': addStatus(target!, 'saignement', power * V.chien * m * outgoing(h) * h.dealt, 3); say(target!, 'Saignement'); break;
     case 'marque': addStatus(target!, 'marque', V.marque * m, 2); say(target!, 'Marqué'); break;
     case 'miseAMort': {
       const low = target!.hp / target!.maxHp < 0.3;
@@ -245,14 +259,14 @@ export function act(s: CombatState, a: PlayerAction): CombatEvent[] {
       break;
     }
     case 'battue': alive(s.enemies).forEach((e) => strike(e, V.battue * m)); break;
-    case 'cataplasme': heal(target!, power * V.cataplasme * m, ev); break;
-    case 'tisane': alive(s.heroes).forEach((x) => { addStatus(x, 'regen', power * V.tisane * m, 3); say(x, 'Tisane'); }); break;
+    case 'cataplasme': heal(target!, power * V.cataplasme * m * h.healing, ev); break;
+    case 'tisane': alive(s.heroes).forEach((x) => { addStatus(x, 'regen', power * V.tisane * m * h.healing, 3); say(x, 'Tisane'); }); break;
     case 'antidote':
       target!.statuses = target!.statuses.filter((x) => x.kind !== 'poison' && x.kind !== 'saignement');
       say(target!, 'Purgé');
-      if (rank >= 2) heal(target!, power * (rank >= 3 ? 1.2 : 0.8), ev);
+      if (rank >= 2) heal(target!, power * (rank >= 3 ? 1.2 : 0.8) * h.healing, ev);
       break;
-    case 'belladone': addStatus(target!, 'poison', power * V.belladone * m * outgoing(h), 3); say(target!, 'Empoisonné'); break;
+    case 'belladone': addStatus(target!, 'poison', power * V.belladone * m * outgoing(h) * h.dealt, 3); say(target!, 'Empoisonné'); break;
     case 'ecorce': addStatus(target!, 'ecorce', V.ecorce * m, 2); say(target!, 'Écorce'); break;
     case 'sels': {
       const t = target as HeroUnit;

@@ -3,6 +3,11 @@ import '@fontsource/jersey-15/latin-400.css';
 import { makeTextures } from './art';
 import { makeIcons } from './icons';
 import { Camp } from './scenes/Camp';
+import { Carte } from './scenes/Carte';
+import { Hud } from './scenes/Hud';
+import { InnMenu } from './scenes/InnMenu';
+import { Titre } from './scenes/Titre';
+import { makeMapTextures } from './mapart';
 import { Combat } from './scenes/Combat';
 import { FONT, H, RES, W } from './ui';
 
@@ -11,7 +16,8 @@ class Boot extends Phaser.Scene {
   create() {
     makeTextures(this);
     makeIcons(this);
-    this.scene.start('camp');
+    makeMapTextures(this);
+    this.scene.start('titre');
   }
 }
 
@@ -27,7 +33,7 @@ async function start() {
     banner: false,
     audio: { noAudio: true },
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-    scene: [Boot, Camp, Combat],
+    scene: [Boot, Titre, Carte, InnMenu, Camp, Combat, Hud],
   });
   if (import.meta.env.DEV) Object.assign(window, { jeu: game });
 }
