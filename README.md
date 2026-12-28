@@ -15,10 +15,27 @@ Un paysan devient quelqu'un grâce à un métier, dans une France du XIIIe sièc
 
 ## État du projet
 
-Conception terminée, aucun code pour l'instant. Prochaine étape : le prototype de combat.
+Étape 2 de la feuille de route : le prototype de combat. Dix combats de difficulté croissante, 4 classes, 24 sorts et 3 monstres, avec des graphismes provisoires.
 
 Règles, chapitre 1 et feuille de route : [docs/conception.md](docs/conception.md)
 
-## Technique prévue
+## Lancer le jeu
 
-TypeScript et le moteur 2D [Phaser](https://phaser.io), sans serveur. Sauvegarde dans le navigateur.
+```bash
+npm install
+npm run dev      # serveur local, accessible aussi depuis le mobile sur le même réseau
+npm test         # règles et équilibrage
+npm run build    # un seul fichier : dist/index.html
+```
+
+## Organisation
+
+- `src/engine` : règles du jeu, sans affichage ni dépendance
+  - `data.ts` : classes, sorts, monstres, rencontres et réglages d'équilibrage
+  - `combat.ts` : déroulé d'un combat
+  - `progression.ts` : niveaux, points de sort, sauvegarde
+- `src/scenes` : l'auberge et l'écran de combat, avec [Phaser](https://phaser.io)
+- `src/art.ts` : sprites et décors provisoires, dessinés par le code
+- `tests` : tests des règles, et simulation des dix combats par deux joueurs automatiques
+
+La partie est sauvegardée dans le navigateur. Police : Jersey 15 (licence OFL).
