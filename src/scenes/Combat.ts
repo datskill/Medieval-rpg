@@ -9,6 +9,7 @@ import { condition, fleeFight, itemLine, loseFight, pendingLevels, spawnFight, w
 import { baseOf, gearText, RARITY, REMEDIES, REMEDY_IDS } from '../engine/gear';
 import { castOf } from '../engine/cast';
 import { regionAt, SPAWNS, type Spawn } from '../engine/map';
+import { MINE_SPAWNS } from '../engine/mine';
 import { fightWon, storyFight, storyXp, type FightId } from '../engine/story';
 import type { ClassId } from '../engine/types';
 import { helpSeen, markHelpSeen, persist, persistJourney, store, travel } from '../store';
@@ -78,17 +79,17 @@ export class Combat extends Phaser.Scene {
     const j = travel.journey;
     this.storyId = data.mode === 'histoire' ? data.fight : null;
     this.trial = data.mode === 'essai' ? data.trade : null;
-    this.spawn = data.mode === 'voyage' ? SPAWNS.find((x) => x.id === data.spawnId)! : data.mode === 'histoire' ? storyFight(data.fight, castOf(j!)) : null;
+    this.spawn = data.mode === 'voyage' ? [...SPAWNS, ...MINE_SPAWNS].find((x) => x.id === data.spawnId)! : data.mode === 'histoire' ? storyFight(data.fight, castOf(j!)) : null;
     this.views.clear(); this.shownHp.clear(); this.bubbles.clear();
     this.actions = []; this.swaps = []; this.last = []; this.current = [];
     this.pending = null; this.busy = false; this.overlay = null;
-    const fight = this.spawn ? spawnFight(this.spawn, j!.party.length)
+    const fight = this.spawn ? spawnFight(this.spawn, j!.party.length, !!j!.story)
       : this.trial ? { title: 'Deux quintaines, pour essayer', monsters: ['quintaine' as const, 'quintaine' as const], hp: 1, power: 1.1 }
         : seriesFight(store.save.next);
     this.s = this.spawn ? createCombat(j!.party, fight, Date.now(), condition(j!))
       : createCombat(this.trial ? this.trialParty(this.trial) : store.save.party, fight, Date.now());
-    const region = this.spawn ? regionAt(this.spawn.y) : this.trial ? 'chemin' : 'riviere';
-    const backdrop = region === 'foret' ? 'foret' : region === 'chemin' ? 'champs' : 'riviere';
+    const region = this.spawn ? regionAt(this.spawn.y, j!.zone) : this.trial ? 'chemin' : 'riviere';
+    const backdrop = this.storyId === 'drac' ? 'gour' : region === 'mine' ? 'mine-fond' : region === 'foret' ? 'foret' : region === 'chemin' ? 'champs' : 'riviere';
 
     this.add.image(W / 2, 0, backdrop).setOrigin(0.5, 0).setScale(6.5);
     this.add.rectangle(0, 0, W, 72, 0x0b171b, 0.82).setOrigin(0);
@@ -127,8 +128,10 @@ export class Combat extends Phaser.Scene {
 
   private enemyView(e: EnemyUnit, x: number, w: number) {
     this.add.ellipse(x, 470, 150, 26, 0x1a2216, 0.6);
-    const sprite = this.add.image(x, 385, e.monster).setScale(7);
-    if (!calm) this.tweens.add({ targets: sprite, scaleY: 7.2, y: 382, duration: 900 + x, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+    const size = e.monster === 'drac' ? 12 : e.monster === 'chef' ? 8.5 : 7;
+    const mid = 476 - size * 13;
+    const sprite = this.add.image(x, mid, e.monster).setScale(size);
+    if (!calm) this.tweens.add({ targets: sprite, scaleY: size * 1.03, y: mid - 3, duration: 900 + x, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
     const outline = { stroke: '#1a1216', strokeThickness: 6 };
     text(this, x, 488, e.name, 26, T.parchment, outline).setOrigin(0.5, 0);
     const bar = this.add.graphics();
@@ -192,7 +195,7 @@ export class Combat extends Phaser.Scene {
   }
 
   private effectRow(e: Effect): TipRow {
-    const left = e.turns >= 50 ? "jusqu'au déclenchement" : e.turns === 1 ? 'ce tour' : `encore ${e.turns} tours`;
+    const left = e.turns >= 50 ? (e.good ? "jusqu'au déclenchement" : "jusqu'à la fin") : e.turns === 1 ? 'ce tour' : `encore ${e.turns} tours`;
     return { icon: iconKey(e.icon), title: `${e.name}, ${left}`, text: e.text, color: e.good ? T.green : T.redLight };
   }
 
@@ -330,7 +333,8 @@ export class Combat extends Phaser.Scene {
       const who = !t ? '' : t.id === e.id ? 'lui-même' : t.name;
       info = `${previewDamage(this.s, e)} sur ${who}${it.poison ? '\n+ poison' : ''}`;
     } else if (it?.kind === 'zone') info = `${previewDamage(this.s, e)} sur tous`;
-    else if (it?.kind === 'rage') info = 'Meute enragée';
+    else if (it?.kind === 'rage') info = e.monster === 'loup' ? 'Meute enragée' : 'Alliés enragés';
+    else if (it?.kind === 'plonge') info = 'Dégâts -70 %, ce tour';
     else if (it?.kind === 'garde') info = 'Dégâts -60 %';
     else if (it?.kind === 'attente') info = "Ne fait rien";
     b.name.setText(it ? it.name : e.statuses.some((x) => x.kind === 'sommeil') ? 'Endormi' : 'Sonné');

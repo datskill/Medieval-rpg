@@ -1,15 +1,20 @@
-import { START, type Point, type Spawn } from './map';
+import { BOAT, FERRY, GOUR, MINE_DOOR, START, type Point, type Spawn, type Zone } from './map';
+import { CAPTIVES, CHESTS, CHIEF_POS, gatesOpen, LEVERS, MINE_EXIT, MINE_SPAWNS, newMine, type CaptiveId, type ChestId, type LeverId, type MineState } from './mine';
 import type { ClassId, Gender, RaceId } from './types';
 
-/** Étapes du chapitre 1 couvertes par ce lot. */
-export type Stage = 'panier' | 'consul' | 'metier' | 'enquetes' | 'synthese' | 'lames' | 'fin';
-const STAGES: Stage[] = ['panier', 'consul', 'metier', 'enquetes', 'synthese', 'lames', 'fin'];
+/** Étapes du chapitre 1, dans l'ordre. « fin » ne sert plus qu'aux anciennes parties. */
+export type Stage = 'panier' | 'consul' | 'metier' | 'enquetes' | 'synthese' | 'lames' | 'fin' | 'passeur' | 'mine' | 'retour' | 'drac' | 'maison' | 'acheve';
+const STAGES: Stage[] = ['panier', 'consul', 'metier', 'enquetes', 'synthese', 'lames', 'fin', 'passeur', 'mine', 'retour', 'drac', 'maison', 'acheve'];
+/** Vrai si l'histoire a atteint cette étape. */
+export const reached = (s: Story, stage: Stage) => STAGES.indexOf(s.stage) >= STAGES.indexOf(stage);
 
 export type MateId = 'aubree' | 'gaucelm' | 'melisende' | 'peirol';
 export type ShopId = 'forge' | 'marche' | 'simples';
 /** Quêtes d'introduction : les commerces, et l'auberge. */
-export type SideId = ShopId | 'auberge';
-export type NpcId = MateId | 'mere' | 'consul' | ShopId;
+export type SideId = ShopId | 'auberge' | 'passeur' | 'bergere' | 'fleurs';
+/** Captifs revenus au bourg. */
+type FreedId = 'libre-a' | 'libre-b' | 'libre-c';
+export type NpcId = MateId | 'mere' | 'consul' | ShopId | 'passeur' | 'barque' | 'bergere' | 'azalais' | CaptiveId | FreedId | LeverId | ChestId;
 export const SHOPS: { id: ShopId; name: string; pos: Point }[] = [
   { id: 'forge', name: 'Bérengère', pos: { x: 11, y: 48 } },
   { id: 'marche', name: 'Estève', pos: { x: 18, y: 48 } },
@@ -18,7 +23,7 @@ export const SHOPS: { id: ShopId; name: string; pos: Point }[] = [
 /** Les commerces ouvrent une fois le métier choisi. */
 export const shopsOpen = (s: Story) => !['panier', 'consul', 'metier'].includes(s.stage);
 export type CaseState = 'attente' | 'encours' | 'faite';
-export type PlaceId = 'panier' | `cas-${MateId}` | 'lames';
+export type PlaceId = 'panier' | `cas-${MateId}` | 'lames' | 'chef' | 'drac' | 'taniere';
 
 export interface Story {
   stage: Stage;
@@ -30,6 +35,8 @@ export interface Story {
   lastSide?: SideId;
   /** Explications déjà données : fatigue, puis épuisement. */
   tips?: ('fatigue' | 'epuise')[];
+  /** Ce qui a changé pour de bon dans la mine. */
+  mine?: MineState;
 }
 export const newStory = (): Story => ({
   stage: 'panier', cases: { aubree: 'attente', gaucelm: 'attente', melisende: 'attente', peirol: 'attente' }, queue: ['intro'], side: {},
@@ -46,7 +53,7 @@ export const MATES: Mate[] = [
 export const mate = (id: MateId) => MATES.find((m) => m.id === id)!;
 
 /** Ce que l'histoire a besoin de savoir de la partie. */
-export interface Cast { story: Story; trade: ClassId; name: string; gender: Gender; race: RaceId; partyIds: string[] }
+export interface Cast { story: Story; trade: ClassId; name: string; gender: Gender; race: RaceId; partyIds: string[]; zone: Zone; beaten: string[]; nights: number }
 
 export const casesDone = (s: Story) => MATES.filter((m) => s.cases[m.id] === 'faite').length;
 export const activeCase = (s: Story): Mate | undefined => MATES.find((m) => s.cases[m.id] === 'encours');
@@ -57,19 +64,43 @@ export const openCases = (c: Cast) => MATES.filter((m) => m.trade !== c.trade &&
 // ---------- Ce qui est présent sur la carte ----------
 
 export interface Npc { id: NpcId; name: string; pos: Point }
+export const mineOf = (s: Story): MineState => (s.mine ??= newMine());
+/** Captifs encore aux fers. */
+export const chained = (c: Cast) => (reached(c.story, 'retour') ? [] : CAPTIVES.filter((x) => !c.story.mine?.free.includes(x.id)));
+const SANCIE: Point = { x: 16, y: 43 };
+export const AZALAIS: Point = { x: 33, y: 45 };
+export const TANIERE: Point = { x: 34, y: 28 };
+export const BERGERE = SANCIE;
+const FREED: { id: FreedId; name: string; pos: Point }[] = [
+  { id: 'libre-a', name: 'Guilhem', pos: { x: 24, y: 44 } }, { id: 'libre-b', name: 'Raimonde', pos: { x: 28, y: 53 } }, { id: 'libre-c', name: 'Jaumet', pos: { x: 17, y: 51 } },
+];
 export function npcs(c: Cast): Npc[] {
+  if (c.zone === 'mine') {
+    const m = c.story.mine;
+    return [
+      ...chained(c).map(({ id, name, pos }) => ({ id, name, pos })),
+      ...LEVERS.filter((l) => !m?.levers.includes(l.id)).map(({ id, pos }) => ({ id, name: 'Levier', pos })),
+      ...CHESTS.filter((x) => !m?.chests.includes(x.id)).map(({ id, pos }) => ({ id, name: 'Coffre', pos })),
+    ];
+  }
   const list: Npc[] = [
     { id: 'mere', name: 'Mère', pos: { x: 29, y: 45 } },
     { id: 'consul', name: 'Consul', pos: { x: 18, y: 52 } },
   ];
   for (const s of SHOPS) list.push({ id: s.id, name: s.name, pos: s.pos });
   for (const m of MATES) if (!c.partyIds.includes(m.id)) list.push({ id: m.id, name: m.name, pos: m.pos });
+  list.push({ id: 'passeur', name: 'Barral', pos: FERRY }, { id: 'bergere', name: 'Sancie', pos: SANCIE });
+  if (c.story.side?.passeur === 9) list.push({ id: 'barque', name: 'Barque', pos: BOAT });
+  if (reached(c.story, 'retour')) list.push(...FREED);
+  if (reached(c.story, 'maison')) list.push({ id: 'azalais', name: 'Azalaïs', pos: AZALAIS });
   return list;
 }
 
 export interface Place { id: PlaceId; label: string; pos: Point; dialogue: DialogueId }
 export function places(c: Cast): Place[] {
   const { stage } = c.story;
+  if (c.zone === 'mine') return stage === 'mine' && gatesOpen(c.story.mine) ? [{ id: 'chef', label: 'Le chef des routiers', pos: CHIEF_POS, dialogue: 'lieu-chef' }] : [];
+  if (stage === 'drac') return [{ id: 'drac', label: 'Le gour', pos: GOUR, dialogue: 'lieu-drac' }];
   if (stage === 'panier') return [{ id: 'panier', label: 'Le panier', pos: { x: 26, y: 34 }, dialogue: 'lieu-panier' }];
   if (stage === 'lames') return [{ id: 'lames', label: 'Les gardes de la mine', pos: { x: 19, y: 20 }, dialogue: 'lieu-lames' }];
   const m = stage === 'enquetes' ? activeCase(c.story) : undefined;
@@ -81,11 +112,19 @@ export function goals(c: Cast): Point[] {
   const { story } = c;
   const at = (id: NpcId) => npcs(c).filter((n) => n.id === id).map((n) => n.pos);
   if (story.queue.length) return [];
+  // Le but est sur l'autre carte : on montre la porte.
+  if (c.zone === 'mine' && story.stage !== 'mine') return [MINE_EXIT];
   switch (story.stage) {
     case 'consul': case 'synthese': return at('consul');
     case 'metier': return MATES.map((m) => m.pos);
     case 'enquetes': return activeCase(story) ? places(c).map((p) => p.pos) : openCases(c).map((m) => m.pos);
-    case 'fin': return [];
+    case 'fin': case 'acheve': return [];
+    case 'passeur': return at('passeur');
+    case 'mine':
+      if (c.zone !== 'mine') return [MINE_DOOR];
+      return gatesOpen(story.mine) ? [CHIEF_POS] : LEVERS.filter((l) => !story.mine?.levers.includes(l.id)).map((l) => l.pos);
+    case 'retour': return at('consul');
+    case 'maison': return at('mere');
     default: return places(c).map((p) => p.pos);
   }
 }
@@ -100,25 +139,37 @@ export function objective(c: Cast): string {
     case 'enquetes': return run ? run.task : `Trouve de l'aide au bourg (${casesDone(story)} sur 3)`;
     case 'synthese': return 'Rapporte les trois indices au consul';
     case 'lames': return 'Fais parler les gardes, au nord de la forêt';
-    case 'fin': return 'À suivre : la mine';
+    case 'fin': case 'passeur': return 'Trouve le passeur, près du pont';
+    case 'mine':
+      if (c.zone !== 'mine') return story.mine?.seen ? 'Retourne à la mine, au-delà du pont' : 'Entre dans la mine, au-delà du pont';
+      return gatesOpen(story.mine) ? 'Affronte le chef des routiers, au fond' : `Abaisse les leviers des grilles (${story.mine?.levers.length ?? 0} sur 2)`;
+    case 'retour': return 'Rends compte au consul, au bourg';
+    case 'drac': return "Va au gour, à l'ouest du pont";
+    case 'maison': return 'Ramène Azalaïs à la ferme';
+    case 'acheve': return 'Le chapitre 1 est terminé';
   }
 }
 
-/** Le pont reste barré pendant tout ce lot. */
-export const bridgeClosed = (s: Story | undefined) => !!s;
+/** Le passeur tient le pont fermé jusqu'à ce qu'on l'aide. */
+export const bridgeClosed = (s: Story | undefined) => !!s && !reached(s, 'mine');
 
 /** Monstres libres présents selon l'étape. Aucun ne rôde à côté d'un lieu de l'histoire. */
 export function storySpawns(c: Cast, all: Spawn[]): Spawn[] {
   const { stage } = c.story;
+  // Le chef vaincu, la mine reste vide pour de bon.
+  if (c.zone === 'mine') return reached(c.story, 'retour') ? [] : MINE_SPAWNS;
   if (stage === 'panier' || stage === 'consul' || stage === 'metier') return [];
   const spots = places(c).map((p) => p.pos);
-  return all.filter((s) => s.y > 12 && !s.boss && (stage === 'fin' || s.level <= 4)
+  if (stage === 'passeur') spots.push(FERRY);
+  if (!bridgeClosed(c.story)) spots.push(MINE_DOOR);
+  if (c.story.side?.bergere === 1) spots.push(TANIERE);
+  return all.filter((s) => (s.y > 12 || !bridgeClosed(c.story)) && !s.boss && (reached(c.story, 'fin') || s.level <= 4)
     && spots.every((p) => Math.hypot(p.x - s.x, p.y - s.y) > 6));
 }
 
 // ---------- Combats de l'histoire ----------
 
-export type FightId = PlaceId;
+export type FightId = PlaceId | 'rive';
 export function storyFight(id: FightId, c: Cast): Spawn {
   const level = 1 + casesDone(c.story);
   const at = places(c).find((p) => p.id === id)?.pos ?? START;
@@ -130,13 +181,21 @@ export function storyFight(id: FightId, c: Cast): Spawn {
     case 'cas-melisende': return make('Le guetteur', ['routier']);
     case 'cas-peirol': return make('Deux ivrognes et leur chien', ['routier', 'loup']);
     case 'lames': return make('Les gardes de la mine', ['routier', 'routier'], 5);
+    case 'rive': return { ...make('Ce qui monte la nuit', ['noye'], 5), ...FERRY };
+    case 'taniere': return { ...make('La vieille louve', ['loup', 'loup', 'loup'], 4), ...TANIERE };
+    // Les captifs délivrés retiennent l'arbalétrier du chef.
+    case 'chef': return { ...make('Mercadier, chef des routiers', chained(c).length ? ['routier', 'chef', 'arbaletrier'] : ['routier', 'chef'], 7), ...CHIEF_POS };
+    case 'drac': return { ...make('Le drac', ['drac'], 8), ...GOUR };
   }
 }
 
 // ---------- Dialogues ----------
 
-export type Speaker = 'heros' | 'recit' | 'aubergiste' | NpcId;
+export type Speaker = 'heros' | 'recit' | 'aubergiste' | 'chef' | NpcId;
 export type DialogueId =
+  | 'avant-passeur' | 'passeur' | 'fin-rive' | 'apres-passeur' | 'entree-mine' | 'captif-garde' | CaptiveId | LeverId | ChestId | FreedId
+  | 'lieu-chef' | 'fin-chef' | 'retour' | 'lieu-drac' | 'fin-drac' | 'retrouvailles' | 'azalais-0' | 'azalais-1' | 'azalais-2'
+  | 'q-passeur-0' | 'q-passeur-1' | 'q-passeur-2' | 'avant-bergere' | 'q-bergere-0' | 'q-bergere-1' | 'apres-bergere' | 'lieu-taniere' | 'fin-taniere' | 'q-fleurs-0' | 'q-fleurs-1'
   | `ferme-${ShopId}` | 'q-forge-0' | 'q-forge-1' | 'q-forge-2' | 'q-forge-3' | 'q-marche-0' | 'q-marche-1' | 'q-marche-2' | 'q-marche-3' | 'q-simples-0' | 'q-simples-1' | 'q-simples-2' | 'q-auberge-0' | 'q-auberge-1'
   | 'intro' | 'mere' | 'lieu-panier' | 'fin-panier' | 'consul-attente' | 'consul' | 'metier-choisi' | 'synthese-appel' | 'synthese' | 'lieu-lames' | 'fin-lames'
   | `metier-${MateId}` | `cas-${MateId}` | `lieu-${MateId}` | `fin-${MateId}` | `occupe-${MateId}` | `reste-${MateId}` | `avant-${MateId}`;
@@ -167,7 +226,9 @@ export function dialogue(id: DialogueId, c: Cast): Beat[] {
     ];
     case 'mere':
       if (c.story.stage === 'panier') return [L('mere', 'Le bord du champ, au nord. Dépêche-toi, je t\'en prie.')];
-      if (c.story.stage === 'fin') return [L('mere', "Une mine ? Alors elle est vivante. Il faut qu'elle le soit.")];
+      if (c.story.stage === 'acheve') return [L('mere', "Elle est là, et je n'ose pas dormir. Elle se lève la nuit, et elle regarde vers l'eau.")];
+      if (c.story.stage === 'drac') return [L('mere', `Le drac... ${n}, je n'ai que deux enfants. Reviens. Revenez tous les deux.`)];
+      if (reached(c.story, 'passeur')) return [L('mere', "Une mine ? Alors elle est vivante. Il faut qu'elle le soit.")];
       return [L('mere', "Je laisse sa place à table. Ramène-la, c'est tout ce que je demande.")];
     case 'lieu-panier': return [
       L('recit', "Le panier d'Azalaïs, renversé. Les épis sont trempés, et pourtant il n'a pas plu depuis des jours."),
@@ -184,7 +245,9 @@ export function dialogue(id: DialogueId, c: Cast): Beat[] {
       if (c.story.stage === 'metier') return [L('consul', "Aubrée garde la porte nord, Gaucelm loge à l'ouest, Mélisende près du jardin et Peirol traîne devant l'auberge.")];
       if (c.story.stage === 'enquetes') return [L('consul', 'Trois indices solides, et je convoque les hommes du bourg. Pas avant.')];
       if (c.story.stage === 'lames') return [L('consul', "Au nord de la forêt, là où le sentier se resserre. Et reviens entier" + (f ? ', petite.' : ', petit.'))];
-      return [L('consul', 'Une mine, si près de chez nous... Reposez-vous. Il faudra y descendre.')];
+      if (c.story.stage === 'drac') return [L('consul', "Le gour est à l'ouest du pont. Prends des remèdes, et dors avant d'y aller. Personne ne t'en voudra.")];
+      if (reached(c.story, 'maison')) return [L('consul', "On parle de toi jusqu'à Béziers. Et moi, je dors enfin. Enfin, presque.")];
+      return [L('consul', "Une mine, si près de chez nous... Barral tient le pont. Il n'est pas commode, mais il connaît la rivière.")];
     case 'consul': return [
       L('consul', `Encore une ? C'est la quatrième depuis la Saint-Jean. Et toujours cette vase. C'est le drac, mon pauvre enfant.`),
       ask(
@@ -417,28 +480,202 @@ export function dialogue(id: DialogueId, c: Cast): Beat[] {
       L('heros', "Il y a une fille, Azalaïs. Elle est là-bas ?"),
       L('recit', "« Celle-là, ce n'est pas nous. On l'a trouvée au bord de l'eau, une fois. Le lendemain, il n'y avait plus que la vase. »"),
       L('heros', "Si ce n'est pas eux... alors qui ?"),
-      L('recit', 'Fin de la première partie. À suivre : la mine.'),
+      L('recit', "Le pont est barré depuis des semaines. Seul le passeur peut l'ouvrir."),
     ];
+
+    case 'avant-passeur': return [L('passeur', 'Le pont est fermé. La barque aussi. Fais demi-tour, tant que tu as les pieds secs.')];
+    case 'passeur': return [
+      L('passeur', "Barral, passeur. C'est moi qui ai barré le pont. Et je ne l'ouvre pas pour une mine."),
+      ask(
+        ["Des gens y meurent, Barral.", L('passeur', "Il en meurt aussi de ce côté. Tu as vu l'eau, le soir ?")],
+        ["De quoi as-tu peur ?", L('passeur', "De ce qui frappe à ma porte la nuit. Toc, toc. Avec des doigts mouillés.")],
+      ),
+      L('passeur', "Mon neveu s'est noyé à la Saint-Jean. Il est revenu hier. Débarrasse-moi de cette chose, et le pont est à toi."),
+      L('recit', "L'eau se ride contre la berge. Une main blanche se pose sur les planches."),
+    ];
+    case 'fin-rive': return [
+      L('passeur', "C'était son visage. Mais ce n'était plus lui. Merci. Il pourra dormir, maintenant."),
+      L('heros', "Les routiers ne font pas ça. Qui fait marcher les noyés ?"),
+      L('passeur', "Mon père disait : le drac ne tue pas, il garde. Moi, je n'écoutais pas. Va. Le pont est ouvert."),
+      L('passeur', "La mine est juste en face, sous les rochers. Mange avant d'entrer : c'est long, là-dedans."),
+    ];
+    case 'apres-passeur': return [L('passeur', "Je surveille l'eau. Elle me surveille aussi.")];
+
+    case 'q-passeur-0': return [
+      L('passeur', "Tu passes souvent. Tu pourrais me rendre un service ? Il me faut du sel. Un plein sac."),
+      ask(
+        ["Pour la soupe ?", L('passeur', "Pour la porte. Ce qui sort de l'eau ne passe pas une ligne de sel.")],
+        ["Ça marche vraiment ?", L('passeur', "Je suis encore là. Mes voisins, non.")],
+      ),
+      L('passeur', "Estève m'en doit un sac depuis Pâques. Ramène-le, et ma barque te portera quand tu veux."),
+    ];
+    case 'q-passeur-1': return [
+      L('marche', "Barral ? Il est vivant ? Alors oui, je lui dois peut-être un sac. Un petit."),
+      ask(
+        ["Un plein sac, il a dit.", L('marche', "Il a une mémoire, celui-là ! Tiens. Et prends garde, ça pèse.")],
+        ["Il en met devant sa porte.", L('marche', "Devant sa... Tiens. Prends-en deux. J'en garde un pour la mienne.")],
+      ),
+    ];
+    case 'q-passeur-2': return [
+      L('passeur', "Du bon gros sel. Je vais dormir, cette nuit. Ça fait un mois."),
+      L('passeur', "La rivière fait une boucle et passe derrière le bourg, à l'est. J'y ai amarré la barque : monte quand tu veux."),
+    ];
+
+    case 'avant-bergere': return [L('bergere', reached(c.story, 'lames') ? 'Doucement, tu vas les faire courir.' : "Compte avec moi : onze, douze... Il m'en manque encore deux.")];
+    case 'q-bergere-0': return [
+      L('bergere', "Je suis Sancie. Les loups descendent de plus en plus bas. Tu les as vus ? On leur compte les côtes."),
+      ask(
+        ["Ils sont affamés.", L('bergere', "Ils ont tout le gibier du nord pour eux. Et ils n'y vont plus.")],
+        ["Tu veux que je les chasse ?", L('bergere', "Je veux surtout savoir ce qui les pousse chez moi.")],
+      ),
+      L('bergere', "Leur tanière est à l'est de la forêt. Une vieille louve mène la bande. Va voir, et reviens me dire."),
+    ];
+    case 'lieu-taniere': return [
+      L('recit', "Une tanière sous les racines. Elle est tournée vers le sud, dos à la rivière."),
+      L('recit', "La vieille louve se lève. Elle tremble, mais elle ne recule pas : derrière elle, il y a le chemin de l'eau."),
+    ];
+    case 'fin-taniere': return [
+      L('recit', "Dans la tanière, des os de poisson. Couverts de vase, et personne n'y a touché."),
+      L('heros', "Ils ne chassaient pas nos troupeaux. Ils fuyaient la rivière."),
+    ];
+    case 'q-bergere-1': return [
+      L('bergere', "Alors c'est ça. Un loup qui préfère mes chiens et mon bâton à ce qu'il y a là-haut."),
+      ask(
+        ["Garde tes bêtes loin de l'eau.", L('bergere', "Elles n'y boivent plus depuis la Saint-Jean. J'aurais dû les écouter.")],
+        ["Je vais m'en occuper.", L('bergere', "Alors prends ça. On ne chasse pas le ventre vide ni le dos nu.")],
+      ),
+      L('bergere', "Quatre peaux, quinze deniers, et un pourpoint de mon père. Il te portera chance."),
+    ];
+    case 'apres-bergere': return [L('bergere', 'Quatorze. Le compte est bon, ce matin.')];
+
+    case 'q-fleurs-0': return [
+      L('simples', "Approche. Tu passes le pont, maintenant. Une fleur pousse là-bas, dans la vase. Blanche, sans parfum."),
+      ask(
+        ["Mélisende en a parlé.", L('simples', "Elle a raison d'en avoir peur. Moi, je préfère savoir de quoi j'ai peur.")],
+        ["À quoi sert-elle ?", L('simples', "À rien que je connaisse. C'est bien pour cela que je la veux.")],
+      ),
+      L('simples', "Rapporte-m'en trois. Et regarde bien où elles poussent."),
+    ];
+    case 'q-fleurs-1': return [
+      L('simples', "Trois fleurs... et trois familles en deuil, de ce côté de l'eau. Elles ont poussé là où ils sont tombés."),
+      L('simples', "Vois comme elles se tournent : pas vers le soleil, vers la rivière. Comme si quelqu'un les appelait."),
+      L('simples', "J'en ai tiré ce que j'ai pu : trois antivenins et deux sels forts. S'il y a un drac, son eau est un poison."),
+    ];
+
+    case 'entree-mine': return [
+      L('recit', "L'air est froid, et sent la suie. Quelque part, des coups de pic, réguliers."),
+      L(c.partyIds.includes('aubree') ? 'aubree' : 'heros', "Deux grilles barrent la voie du milieu. Il doit y avoir un levier de chaque côté."),
+      L(c.partyIds.includes('gaucelm') ? 'gaucelm' : 'heros', "Des fers, aussi. Des gens. On les délivre en chemin."),
+    ];
+    case 'captif-garde': return [L('recit', "« Pas maintenant ! Le garde a la clé des fers. Il est encore là. »")];
+    case 'captif-a': return [
+      L('captif-a', "Tu viens du bourg ? Je suis Guilhem, je garde la porte nord. Enfin, je la gardais."),
+      L(c.partyIds.includes('aubree') ? 'aubree' : 'heros', c.partyIds.includes('aubree') ? "Tu as manqué ta ronde, Guilhem. On en reparlera. Chez nous." : "Aubrée te cherche. Rentre, la route est libre."),
+    ];
+    case 'captif-b': return [
+      L('captif-b', "Ils cherchent de l'argent, mais il n'y en a presque plus. Alors ils creusent plus bas, vers la rivière."),
+      ask(
+        ["As-tu vu Azalaïs ?", L('captif-b', "Une petite aux cheveux mouillés ? Elle est passée devant les fers. Personne ne l'a arrêtée. Personne n'a osé.")],
+        ["Pars vite, et ne t'arrête pas.", L('captif-b', "Je ne passerai pas près de l'eau, sois tranquille. Plus jamais.")],
+      ),
+    ];
+    case 'captif-c': return [
+      L('captif-c', "J'ai perdu ma chaussure dans la forêt. Ils m'ont pris parce que je passe dans les petits trous."),
+      L(c.partyIds.includes('melisende') ? 'melisende' : 'heros', c.partyIds.includes('melisende') ? "Je l'ai, ta chaussure. Je l'ai gardée. Viens là, donne ton pied." : "On a trouvé ta chaussure. Rentre, elle t'attend."),
+    ];
+    case 'levier-o': case 'levier-e': {
+      const last = (c.story.mine?.levers.filter((x) => x !== id).length ?? 0) >= 1;
+      return [L('recit', last ? 'Le levier descend. Au loin, deux grilles montent dans un grand bruit de chaînes.' : "Le levier descend d'un coup. Une chaîne se tend, mais les grilles attendent l'autre.")];
+    }
+    case 'coffre-1': case 'coffre-2': case 'coffre-3': return [L('recit', 'Le couvercle grince, puis cède.')];
+
+    case 'lieu-chef': return [
+      L('chef', "Mercadier. Dix ans de croisade, et pas un denier de solde. Alors je me paie. Où est le mal ?"),
+      ask(
+        ["Où est ma sœur ?", L('chef', "La fille de l'eau ? Garde-la, si tu la retrouves. Elle nous a coûté quatre hommes sans lever la main.")],
+        ["Tu as sculpté les traces.", L('chef', "Une belle idée, non ? Jusqu'au matin où j'en ai trouvé que je n'avais pas faites.")],
+      ),
+      ...(chained(c).length ? [] : [L('recit', "Derrière lui, l'arbalétrier disparaît sous les captifs que tu as délivrés.")]),
+      L('chef', "Assez parlé. Assommez-les, on a besoin de bras."),
+    ];
+    case 'fin-chef': return [
+      L('chef', "Tu crois que je restais pour l'argent ? Je restais parce qu'ici, il y a de la roche entre elle et moi."),
+      L('heros', "Elle ? Qui ça, elle ?"),
+      L('chef', "La rivière. Le gour, à l'ouest du pont. Ta sœur y va la nuit. Elle chante, et il écoute."),
+      L('recit', "Tous les fers tombent. Les captifs remontent vers le jour. Azalaïs n'est pas parmi eux."),
+    ];
+    case 'retour': return [
+      L('consul', "Ils sont rentrés ! Tous ! Le bourg entier pleure sur la place, et personne ne fait semblant."),
+      L('heros', "Pas tous. Azalaïs est au gour. Et le drac aussi."),
+      ask(
+        ["Tu y croyais, au début.", L('consul', "J'y croyais parce que ça m'arrangeait. Y croire pour de bon, c'est autre chose.")],
+        ["J'irai la chercher.", L('consul', "Je sais. Je n'essaierai même pas de t'en empêcher.")],
+      ),
+      L(c.partyIds.includes('melisende') ? 'melisende' : 'simples', "Son eau empoisonne. Sous la surface, il ne craint presque rien. Il faut le forcer à en sortir."),
+      L('consul', "Voici trente deniers, la caisse des taxes. Équipe-toi, dors, et ramène-la."),
+    ];
+    case 'lieu-drac': return [
+      L('recit', "Le gour. Une eau noire, sans une ride. Azalaïs est debout au milieu, et l'eau ne lui vient qu'aux chevilles."),
+      L('heros', "Azalaïs ! C'est moi !"),
+      L('azalais', "Chut. Il a eu si froid, tout seul, là-dessous."),
+      L('recit', "Sous ses pieds, quelque chose d'immense ouvre les yeux."),
+    ];
+    case 'fin-drac': return [
+      L('recit', "Le drac s'enfonce sans un cri. À la surface, il ne reste qu'une larme, dure et claire comme du verre."),
+      L('recit', "Azalaïs tombe à genoux dans la vase. Elle respire."),
+      L('azalais', "Je te connais, je crois. Tu as une voix que j'aime bien."),
+      ask(
+        ["C'est moi. On rentre.", L('azalais', "Rentrer. Oui. Il fait sec, là-bas ?")],
+        ["Tu ne te souviens de rien ?", L('azalais', "De l'eau. Et de quelqu'un qui comptait les cloches. Il y en avait sept.")],
+      ),
+      L('heros', "Mère t'attend. Elle a gardé ta place à table."),
+    ];
+    case 'retrouvailles': return [
+      L('mere', "Azalaïs. Ma petite. Tes mains... elles sont glacées. Viens près du feu."),
+      L('azalais', "Pas trop près, s'il te plaît."),
+      L('recit', "Elle s'assied à sa place. Elle ne mange pas. Sous la table, une petite flaque s'élargit, et ne sèche pas."),
+      L('mere', `${n}... Merci. Quoi qu'elle soit devenue, elle est à la maison.`),
+      L('azalais', "Il n'était pas seul, vous savez. Il y en a d'autres. Il y en a une qui marche déjà."),
+    ];
+    case 'azalais-0': return [L('azalais', "Tu entends les cloches ? Non ? Elles sont sous l'eau. C'est normal.")];
+    case 'azalais-1': return [
+      L('azalais', "Mère dit que j'aimais le miel. J'en ai goûté. C'était comme lire le nom de quelqu'un d'autre."),
+      L('heros', 'Ça reviendra.'),
+      L('azalais', "Tu dis ça pour toi. C'est gentil quand même."),
+    ];
+    case 'azalais-2': return [L('azalais', "Elle remonte le grand fleuve, à l'est. Elle a six pattes et elle a faim. Je ne sais pas comment je le sais.")];
+    case 'libre-a': return [L('libre-a', "Aubrée m'a mis de garde trois nuits de suite. Je crois qu'elle est contente de me revoir.")];
+    case 'libre-b': return [L('libre-b', "Je ne dors plus qu'à l'étage. Mais je dors. Merci.")];
+    case 'libre-c': return [L('libre-c', "Regarde ! J'ai mes deux chaussures !")];
   }
 }
 
 /** Dialogue à lancer quand on parle à quelqu'un. */
 export function talk(npc: NpcId, c: Cast): DialogueId {
   const { story } = c;
-  if (npc === 'mere') return 'mere';
-  if (npc === 'consul') return story.stage === 'consul' ? 'consul' : story.stage === 'synthese' ? 'synthese' : 'consul-attente';
+  const kept = CAPTIVES.find((x) => x.id === npc);
+  if (kept) return c.beaten.includes(kept.guard) ? kept.id : 'captif-garde';
+  switch (npc) {
+    case 'levier-o': case 'levier-e': case 'coffre-1': case 'coffre-2': case 'coffre-3': case 'libre-a': case 'libre-b': case 'libre-c': return npc;
+    case 'azalais': return `azalais-${(c.nights % 3) as 0 | 1 | 2}`;
+    case 'passeur': case 'barque': return !reached(story, 'passeur') ? 'avant-passeur' : story.stage === 'passeur' ? 'passeur' : 'apres-passeur';
+    case 'bergere': return story.side?.bergere === 9 ? 'apres-bergere' : 'avant-bergere';
+    case 'mere': return story.stage === 'maison' ? 'retrouvailles' : 'mere';
+  }
+  if (npc === 'consul') return story.stage === 'retour' ? 'retour' : story.stage === 'consul' ? 'consul' : story.stage === 'synthese' ? 'synthese' : 'consul-attente';
   // Une fois ouverts, les commerçants passent par side.ts.
   if (npc === 'forge' || npc === 'marche' || npc === 'simples') return `ferme-${npc}`;
-  const m = mate(npc);
-  if (story.stage === 'panier' || story.stage === 'consul') return `avant-${npc}`;
-  if (story.stage === 'metier') return `metier-${npc}`;
-  if (m.trade === c.trade) return `reste-${npc}`;
-  if (activeCase(story)) return `occupe-${npc}`;
-  return `cas-${npc}`;
+  const m = mate(npc as MateId);
+  if (story.stage === 'panier' || story.stage === 'consul') return `avant-${m.id}`;
+  if (story.stage === 'metier') return `metier-${m.id}`;
+  if (m.trade === c.trade) return `reste-${m.id}`;
+  if (activeCase(story)) return `occupe-${m.id}`;
+  return `cas-${m.id}`;
 }
 
 /** Conséquence d'un dialogue terminé, pour l'interface. */
-export type Outcome = { type: 'combat'; fight: FightId } | { type: 'metier'; trade: ClassId } | { type: 'rejoint'; mate: MateId } | { type: 'commerce'; shop: ShopId } | { type: 'auberge' } | null;
+export type Outcome = { type: 'combat'; fight: FightId } | { type: 'metier'; trade: ClassId } | { type: 'rejoint'; mate: MateId } | { type: 'commerce'; shop: ShopId } | { type: 'auberge' }
+  | { type: 'pont' } | { type: 'grilles' } | { type: 'coffre'; id: ChestId } | { type: 'libre'; id: CaptiveId } | { type: 'fin' } | null;
 
 /** Applique la fin d'un dialogue à l'histoire. */
 export function finish(id: DialogueId, story: Story): Outcome {
@@ -449,7 +686,29 @@ export function finish(id: DialogueId, story: Story): Outcome {
     case 'fin-panier': if (story.stage === 'panier') story.stage = 'consul'; return null;
     case 'consul': if (story.stage === 'consul') story.stage = 'metier'; return null;
     case 'synthese': if (story.stage === 'synthese') story.stage = 'lames'; return null;
-    case 'fin-lames': if (story.stage === 'lames') story.stage = 'fin'; return null;
+    case 'fin-lames': if (story.stage === 'lames') story.stage = 'passeur'; return null;
+    case 'passeur': return { type: 'combat', fight: 'rive' };
+    case 'fin-rive': if (story.stage === 'passeur') story.stage = 'mine'; return { type: 'pont' };
+    case 'entree-mine': mineOf(story).seen = true; return null;
+    case 'levier-o': case 'levier-e': {
+      const m = mineOf(story);
+      if (!m.levers.includes(id)) m.levers.push(id);
+      return gatesOpen(m) ? { type: 'grilles' } : null;
+    }
+    case 'coffre-1': case 'coffre-2': case 'coffre-3': return { type: 'coffre', id };
+    case 'captif-a': case 'captif-b': case 'captif-c': {
+      const m = mineOf(story);
+      if (m.free.includes(id)) return null;
+      m.free.push(id);
+      return { type: 'libre', id };
+    }
+    case 'lieu-chef': return { type: 'combat', fight: 'chef' };
+    case 'fin-chef': if (story.stage === 'mine') story.stage = 'retour'; return null;
+    case 'retour': if (story.stage === 'retour') story.stage = 'drac'; return null;
+    case 'lieu-drac': return { type: 'combat', fight: 'drac' };
+    case 'fin-drac': if (story.stage === 'drac') story.stage = 'maison'; return null;
+    case 'retrouvailles': if (story.stage !== 'maison') return null; story.stage = 'acheve'; return { type: 'fin' };
+    case 'lieu-taniere': return { type: 'combat', fight: 'taniere' };
   }
   const [kind, who] = id.split('-') as [string, MateId];
   const m = MATES.find((x) => x.id === who);
@@ -473,9 +732,9 @@ export function tradeChosen(story: Story) {
 
 /** Un combat de l'histoire est gagné : sa suite est mise en file, donc sauvegardée. */
 export function fightWon(id: FightId, story: Story) {
-  const next: DialogueId = id === 'panier' ? 'fin-panier' : id === 'lames' ? 'fin-lames' : `fin-${id.slice(4) as MateId}`;
+  const next = (id.startsWith('cas-') ? `fin-${id.slice(4)}` : `fin-${id}`) as DialogueId;
   if (!story.queue.includes(next)) story.queue.push(next);
 }
 /** Expérience bonus d'une étape de l'histoire. */
-export const STORY_XP: Record<string, number> = { panier: 12, lames: 60 };
+export const STORY_XP: Record<string, number> = { panier: 12, lames: 60, rive: 50, taniere: 40, chef: 80, drac: 150 };
 export const storyXp = (id: FightId) => STORY_XP[id] ?? 30;

@@ -4,7 +4,7 @@ export type Stats = Record<Stat, number>;
 export type RaceId = 'humain' | 'nain' | 'geant' | 'lutin' | 'fee';
 /** 'paysan' : le héros avant d'apprendre un métier. */
 export type ClassId = 'paysan' | 'sergent' | 'louvetier' | 'herboriste' | 'jongleur';
-export type MonsterId = 'loup' | 'routier' | 'noye' | 'quintaine';
+export type MonsterId = 'loup' | 'routier' | 'arbaletrier' | 'noye' | 'quintaine' | 'chef' | 'drac';
 export type Gender = 'f' | 'm';
 
 /** Qui le joueur peut désigner pour ce sort. */
@@ -65,7 +65,7 @@ export interface Hero {
 export type StatusKind =
   | 'poison' | 'saignement' | 'regen'
   | 'marque' | 'ecorce' | 'chant' | 'moquerie' | 'aveugle' | 'sommeil'
-  | 'mur' | 'ligne' | 'provocation' | 'riposte' | 'piege' | 'elan' | 'tonique' | 'rage' | 'garde';
+  | 'mur' | 'ligne' | 'provocation' | 'riposte' | 'piege' | 'elan' | 'tonique' | 'rage' | 'garde' | 'plongeon' | 'expose';
 
 export interface Status {
   kind: StatusKind;
@@ -100,7 +100,7 @@ export interface HeroUnit extends Unit {
 
 export interface Intent {
   name: string;
-  kind: 'coup' | 'zone' | 'rage' | 'garde' | 'attente';
+  kind: 'coup' | 'zone' | 'rage' | 'garde' | 'plonge' | 'attente';
   /** Multiplicateur de la puissance. */
   mult: number;
   targetId: string | null;
@@ -118,6 +118,8 @@ export interface EnemyUnit extends Unit {
   redirectBonus: number;
   /** Position dans la séquence d'actions du monstre. */
   step: number;
+  /** Le drac change de comportement à mi-vie. */
+  phase?: 2;
 }
 
 export interface CombatState {

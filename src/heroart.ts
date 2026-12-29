@@ -11,7 +11,7 @@ const BODY: Record<RaceId, { top: number; head: number; body: number; legs: numb
   lutin: { top: 8, head: 7, body: 6, legs: 3, skin: ['#e8b48a', '#c08760'], hair: ['#c98a3f', '#e6b05c'] },
   fee: { top: 3, head: 6, body: 7, legs: 5, skin: ['#efd9cc', '#cbaea2'], hair: ['#b9c4d6', '#dfe6ee'] },
 };
-type Look = ClassId | 'notable' | 'mere' | 'forgeron' | 'marchand' | 'nonne' | 'aubergiste';
+type Look = ClassId | 'notable' | 'mere' | 'forgeron' | 'marchand' | 'nonne' | 'aubergiste' | 'passeur' | 'bergere' | 'azalais' | 'garde' | 'captif';
 
 export function heroRects(race: RaceId, gender: Gender, look: Look): R[] {
   const b = BODY[race];
@@ -22,8 +22,8 @@ export function heroRects(race: RaceId, gender: Gender, look: Look): R[] {
   const hx = cx - Math.floor(b.head / 2), hy = b.top;
   const by = hy + headH, bh = foot - b.legs - by, bx = cx - Math.floor(b.body / 2);
   const [skin, shade] = b.skin;
-  const [hair, hairL] = look === 'mere' ? ['#8d8a88', '#b5b2ae'] : b.hair;
-  const robe = look === 'herboriste' || look === 'notable' || look === 'mere' || look === 'nonne' || look === 'aubergiste' || (f && look === 'paysan');
+  const [hair, hairL] = look === 'mere' || look === 'passeur' ? ['#8d8a88', '#b5b2ae'] : look === 'azalais' ? ['#2c4a44', '#4f7a6c'] : b.hair;
+  const robe = look === 'herboriste' || look === 'notable' || look === 'mere' || look === 'nonne' || look === 'aubergiste' || look === 'bergere' || look === 'azalais' || (f && look === 'captif') || (f && look === 'paysan');
   const col: Record<Look, [main: string, light: string, trim: string, legs: string]> = {
     paysan: ['#8f7046', '#b08c5a', '#4f3a24', '#5f5140'],
     sergent: ['#2f5f94', '#4d82b8', '#e8c35a', '#5a626b'],
@@ -35,6 +35,11 @@ export function heroRects(race: RaceId, gender: Gender, look: Look): R[] {
     marchand: ['#3f6f52', '#5f9470', '#e8c35a', '#3a4a3f'],
     aubergiste: ['#8f2f3a', '#b5505a', '#efe8dc', '#4a2028'],
     nonne: ['#2b2f3a', '#454b5c', '#e9e4d6', '#1f222a'],
+    passeur: ['#3d5a63', '#5b7e88', '#c9b48c', '#2f3f45'],
+    bergere: ['#6f7f4a', '#93a566', '#efe0b4', '#4b3a2a'],
+    azalais: ['#8fa9b0', '#b7ccd0', '#5f7f88', '#5f7f88'],
+    garde: ['#7c8590', '#a8adb5', '#b83a2a', '#4b3a34'],
+    captif: ['#7d7462', '#9c937f', '#4f4638', '#5a5143'],
     mere: ['#5f6f7a', '#7f909b', '#efe0b4', '#3f4a52'],
   };
   const [main, light, trim, legs] = col[look];
@@ -123,6 +128,24 @@ export function heroRects(race: RaceId, gender: Gender, look: Look): R[] {
       r(hx, up(hy - 1), b.head, 2, trim); r(hx + 1, up(hy - 2), b.head - 2, 1, trim);
       r(rx - 1, hand - 3, 4, 4, '#c98a3f'); r(rx - 1, hand - 4, 4, 1, '#ffffff');
       break;
+    case 'passeur':
+      r(hx - 2, hy + 1, b.head + 4, 1, '#a58a52'); r(hx, up(hy - 1), b.head, 2, '#c9ac6c'); r(hx, hy + 5, b.head, 3, '#b5b2ae');
+      r(rx, 1, 1, foot - 1, '#7a5230'); r(rx - 1, 1, 3, 1, '#8b949d');
+      break;
+    case 'bergere':
+      r(hx - 1, up(hy - 1), b.head + 2, 3, trim); r(hx - 1, hy + 2, 1, 3, trim);
+      r(rx, 4, 1, foot - 4, '#7a5230'); r(rx - 2, 3, 3, 1, '#7a5230'); r(rx - 2, 4, 1, 2, '#7a5230');
+      break;
+    case 'azalais':
+      r(hx - 1, hy + 3, 1, 8, '#4f7a6c'); r(hx + b.head, hy + 4, 1, 9, '#4f7a6c'); r(hx + b.head - 2, hy, 2, 2, '#e4eee4'); r(hx + b.head - 1, hy, 1, 1, '#8fbf9a');
+      r(bx - 2, foot - 1, b.body + 5, 1, '#4a8f98');
+      break;
+    case 'garde':
+      r(hx, up(hy - 1), b.head, 3, '#8b949d'); r(hx, up(hy - 1), b.head, 1, '#cfd4d8');
+      break;
+    case 'captif':
+      r(bx - 2, hand, 3, 1, '#a8adb5'); r(bx + b.body - 1, hand, 3, 1, '#a8adb5'); r(bx - 1, hand + 1, 1, 2, '#6a727b');
+      break;
     case 'mere':
       r(hx - 1, up(hy - 1), b.head + 2, 3, '#efe0b4'); r(hx - 1, hy + 2, 1, 4, '#efe0b4'); r(hx + b.head, hy + 2, 1, 4, '#efe0b4');
       break;
@@ -143,6 +166,14 @@ export function heroKey(scene: Phaser.Scene, h: Pick<Hero, 'id' | 'race' | 'gend
 export function npcKey(scene: Phaser.Scene, id: string, heroRace: RaceId = 'humain'): string {
   if (id === 'mere') return ensure(scene, heroRace, 'f', 'mere');
   if (id === 'aubergiste') return ensure(scene, 'humain', 'f', 'aubergiste');
+  if (id === 'azalais') return ensure(scene, heroRace, 'f', 'azalais');
+  if (id === 'passeur') return ensure(scene, 'humain', 'm', 'passeur');
+  if (id === 'bergere') return ensure(scene, 'humain', 'f', 'bergere');
+  if (id === 'captif-a' || id === 'libre-a') return ensure(scene, 'humain', 'm', id === 'libre-a' ? 'garde' : 'captif');
+  if (id === 'captif-b' || id === 'libre-b') return ensure(scene, 'geant', 'f', id === 'libre-b' ? 'paysan' : 'captif');
+  if (id === 'captif-c' || id === 'libre-c') return ensure(scene, 'lutin', 'm', id === 'libre-c' ? 'paysan' : 'captif');
+  if (id.startsWith('levier')) return 'levier';
+  if (id.startsWith('coffre')) return 'coffre';
   if (id === 'forge') return ensure(scene, 'humain', 'f', 'forgeron');
   if (id === 'marche') return ensure(scene, 'lutin', 'm', 'marchand');
   if (id === 'simples') return ensure(scene, 'humain', 'f', 'nonne');

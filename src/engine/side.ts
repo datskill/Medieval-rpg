@@ -1,12 +1,16 @@
-import { BASES, type Cost, type Material } from './gear';
+import { BASES, makeGear, type Cost, type Material } from './gear';
 import { addItem, RULES, type Journey } from './journey';
-import { INN_DOOR, NODES, type ItemId, type Point } from './map';
-import { SHOPS, shopsOpen, type DialogueId, type Outcome, type ShopId, type SideId } from './story';
-import { owned, pay } from './town';
+import { castOf } from './cast';
+import { FERRY, INN_DOOR, NODES, type ItemId, type Point } from './map';
+import type { CaptiveId, ChestId } from './mine';
+import { BERGERE, bridgeClosed, chained, mineOf, reached, SHOPS, shopsOpen, TANIERE, type DialogueId, type Outcome, type Place, type ShopId, type SideId, type Story } from './story';
+import { owned, pay, randomGear, stow } from './town';
+import type { Gear } from './types';
 
 /** Étape d'une quête d'introduction. Absente : pas encore proposée. */
 export const DONE = 9;
-export interface SideQuest { shop: SideId; name: string; steps: Record<number, string>; done: string }
+/** `open` : quand la quête devient disponible ; par défaut, dès le métier choisi. */
+export interface SideQuest { shop: SideId; open?: (j: Journey) => boolean; name: string; steps: Record<number, string>; done: string }
 export const SIDE: SideQuest[] = [
   {
     shop: 'auberge', name: 'Une nuit au chaud', done: 'Tu sais que chaque combat fatigue, et où te reposer.',
@@ -24,7 +28,23 @@ export const SIDE: SideQuest[] = [
     shop: 'simples', name: 'Les mains retiennent', done: 'Tu sais préparer des remèdes.',
     steps: { 1: 'Rapporte deux sauges à sœur Agnès', 2: 'Prépare un remède au jardin' },
   },
+  {
+    shop: 'bergere', name: 'Loups maigres', done: 'Les loups fuyaient la rivière, et non l\'inverse.', open: (j) => reached(j.story!, 'lames'),
+    steps: { 1: "Trouve la tanière, à l'est de la forêt", 2: 'Raconte à Sancie ce que tu as vu' },
+  },
+  {
+    shop: 'passeur', name: 'Le sel du passeur', done: 'La barque relie la rivière et le bourg.', open: (j) => reached(j.story!, 'mine'),
+    steps: { 1: 'Demande le sac de sel à Estève, au marché', 2: 'Apporte le sel à Barral, près du pont' },
+  },
+  {
+    shop: 'fleurs', name: 'Fleurs de vase', done: 'Elles poussent où des gens ont disparu, tournées vers l\'eau.', open: (j) => reached(j.story!, 'mine') && stepOf(j, 'simples') === DONE,
+    steps: { 1: 'Rapporte trois fleurs de vase à sœur Agnès' },
+  },
 ];
+const offered = (j: Journey, id: SideId) => {
+  const q = SIDE.find((x) => x.shop === id)!;
+  return !!j.story && shopsOpen(j.story as Story) && stepOf(j, id) === undefined && (!q.open || q.open(j));
+};
 export const stepOf = (j: Journey, shop: SideId) => j.story?.side?.[shop];
 const set = (j: Journey, shop: SideId, step: number) => { j.story!.side = { ...j.story!.side, [shop]: step }; j.story!.lastSide = shop; };
 export const sideStep = (j: Journey, q: SideQuest) => q.steps[stepOf(j, q.shop) ?? 0];
@@ -32,7 +52,7 @@ export const sideStep = (j: Journey, q: SideQuest) => q.steps[stepOf(j, q.shop) 
 export const activeSides = (j: Journey) => SIDE.filter((q) => (stepOf(j, q.shop) ?? DONE) < DONE)
   .sort((a, b) => Number(b.shop === j.story?.lastSide) - Number(a.shop === j.story?.lastSide));
 
-const NEED: Partial<Record<SideId, [Material, number]>> = { forge: ['fer', 1], simples: ['sauge', 2] };
+const NEED: Partial<Record<SideId, [Material, number]>> = { forge: ['fer', 1], simples: ['sauge', 2], fleurs: ['vase', 3] };
 const gathered = (j: Journey, shop: SideId) => { const n = NEED[shop]; return !!n && owned(j, n[0]) >= n[1]; };
 
 /** Dialogue de quête à lancer avec un commerçant, ou null pour ouvrir sa boutique. */
@@ -40,26 +60,41 @@ export function shopTalk(shop: ShopId, j: Journey): DialogueId | null {
   if (!shopsOpen(j.story!)) return `ferme-${shop}`;
   const step = stepOf(j, shop);
   if (step === undefined) return `q-${shop}-0`;
+  if (shop === 'marche' && stepOf(j, 'passeur') === 1) return 'q-passeur-1';
+  if (shop === 'simples' && offered(j, 'fleurs')) return 'q-fleurs-0';
+  if (shop === 'simples' && stepOf(j, 'fleurs') === 1 && gathered(j, 'fleurs')) return 'q-fleurs-1';
   if (shop === 'marche') return step === 2 ? 'q-marche-2' : null;
   return step === 1 && gathered(j, shop) ? `q-${shop}-1` : null;
 }
 /** Une livraison attend la mère du héros. */
 export const motherTalk = (j: Journey): DialogueId | null => (stepOf(j, 'marche') === 1 ? 'q-marche-1' : null);
 
-const shopPos = (s: SideId): Point => (s === 'auberge' ? INN_DOOR : SHOPS.find((x) => x.id === s)!.pos);
+/** Quêtes des personnages sans boutique. */
+export function folkTalk(npc: 'passeur' | 'bergere', j: Journey): DialogueId | null {
+  if (offered(j, npc)) return `q-${npc}-0`;
+  return stepOf(j, npc) === 2 ? (npc === 'passeur' ? 'q-passeur-2' : 'q-bergere-1') : null;
+}
+/** Lieux des quêtes secondaires, marqués en bleu. */
+export const sidePlaces = (j: Journey): Place[] => (!j.zone && stepOf(j, 'bergere') === 1 ? [{ id: 'taniere', label: 'La tanière', pos: TANIERE, dialogue: 'lieu-taniere' }] : []);
+
+const shopPos = (s: SideId): Point => (s === 'auberge' ? INN_DOOR : s === 'passeur' ? FERRY : s === 'bergere' ? BERGERE : SHOPS.find((x) => x.id === (s === 'fleurs' ? 'simples' : s))!.pos);
 /** L'aubergiste accueille le héros à sa première visite, une fois son métier choisi. */
 export const innTalk = (j: Journey): DialogueId | null => (j.story && shopsOpen(j.story) && stepOf(j, 'auberge') === undefined ? 'q-auberge-0' : null);
 /** Commerçants qui ont une quête à proposer. */
-export const sideOffers = (j: Journey): Point[] => (j.story && shopsOpen(j.story) ? SIDE.filter((q) => stepOf(j, q.shop) === undefined).map((q) => shopPos(q.shop)) : []);
+export const sideOffers = (j: Journey): Point[] => (j.zone ? [] : SIDE.filter((q) => offered(j, q.shop)).map((q) => shopPos(q.shop)));
 
 /** Où aller pour les quêtes secondaires en cours. */
 export function sideGoals(j: Journey, mother: Point): Point[] {
+  // Sous terre, les captifs encore aux fers passent avant le reste.
+  if (j.zone === 'mine') return chained(castOf(j)).map((x) => x.pos);
   return activeSides(j).flatMap((q) => {
+    if (q.shop === 'passeur') return [stepOf(j, 'passeur') === 1 ? shopPos('marche') : FERRY];
+    if (q.shop === 'bergere') return [stepOf(j, 'bergere') === 1 ? TANIERE : BERGERE];
     if (q.shop === 'marche') return [stepOf(j, 'marche') === 1 ? mother : shopPos('marche')];
     const need = NEED[q.shop];
     if (!need || stepOf(j, q.shop) !== 1 || gathered(j, q.shop)) return [shopPos(q.shop)];
     // La plante ou le minerai le plus proche encore disponible, hors de la rive barrée.
-    const near = NODES.filter((n) => n.item === need[0] && n.y > 12 && !j.trip.gathered.includes(n.id));
+    const near = NODES.filter((n) => n.item === need[0] && (n.y > 12 || !bridgeClosed(j.story)) && !j.trip.gathered.includes(n.id));
     return near.sort((a, b) => b.y - a.y).slice(0, 1).map(({ x, y }) => ({ x, y }));
   });
 }
@@ -104,10 +139,51 @@ export function finishSide(id: DialogueId, j: Journey): Outcome {
       j.remedies.antivenin = (j.remedies.antivenin ?? 0) + 1;
       j.remedies.reveil = (j.remedies.reveil ?? 0) + 1;
       return null;
+    case 'q-passeur-0': set(j, 'passeur', 1); return null;
+    case 'q-passeur-1': if (stepOf(j, 'passeur') === 1) set(j, 'passeur', 2); return null;
+    case 'q-passeur-2': if (stepOf(j, 'passeur') === 2) { set(j, 'passeur', DONE); j.xp += SIDE_XP; } return null;
+    case 'q-bergere-0': set(j, 'bergere', 1); return null;
+    case 'fin-taniere': if (stepOf(j, 'bergere') === 1) set(j, 'bergere', 2); return null;
+    case 'q-bergere-1':
+      if (stepOf(j, 'bergere') !== 2) return null;
+      set(j, 'bergere', DONE); j.xp += SIDE_XP; j.coins += 15;
+      give(j, { peau: 4 });
+      stow(j, makeGear('gilet2', 1, ['garde']));
+      return null;
+    case 'q-fleurs-0': set(j, 'fleurs', 1); return null;
+    case 'q-fleurs-1':
+      if (stepOf(j, 'fleurs') !== 1 || !gathered(j, 'fleurs')) return null;
+      pay(j, { vase: 3 });
+      set(j, 'fleurs', DONE); j.xp += SIDE_XP;
+      j.remedies.antivenin = (j.remedies.antivenin ?? 0) + 3;
+      j.remedies.reveil = (j.remedies.reveil ?? 0) + 2;
+      return null;
     default: return null;
   }
 }
 export const SIDE_XP = 30;
+
+/** Contenu des coffres de la mine, une seule fois chacun. Renvoie le texte à afficher. */
+export function openChest(j: Journey, id: ChestId, rng: () => number): { text: string; gear: Gear | null } | null {
+  const m = mineOf(j.story!);
+  if (m.chests.includes(id)) return null;
+  m.chests.push(id);
+  if (id === 'coffre-2') {
+    addItem(j, 'perle', 2);
+    j.remedies.baume = (j.remedies.baume ?? 0) + 2;
+    return { text: 'Deux perles troubles et deux baumes', gear: null };
+  }
+  const last = id === 'coffre-3';
+  const gear = randomGear(j, last ? 3 : 2, rng, [1, 0], 1);
+  stow(j, gear);
+  addItem(j, 'argent', last ? 3 : 1);
+  j.coins += last ? 30 : 10;
+  return { text: `${last ? '30 deniers, 3 éclats' : '10 deniers, un éclat'} d'argent`, gear };
+}
+export const CAPTIVE_XP = 20;
+export const freeCaptive = (j: Journey, _id: CaptiveId) => { j.xp += CAPTIVE_XP; };
+/** Récompenses versées par l'histoire elle-même. */
+export function storyGift(j: Journey, id: DialogueId) { if (id === 'retour') j.coins += 30; }
 
 /** Ce que le joueur vient de faire dans une boutique : la suite se raconte au retour sur la carte. */
 export function shopEvent(j: Journey, what: 'fabrique' | 'peuCommun' | 'commerce' | 'remede' | 'nuit') {

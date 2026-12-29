@@ -354,6 +354,35 @@ La fatigue s’apprend en trois temps :
 - **À la première visite de l’auberge :** la patronne, Ermessinde, propose la quête « Une nuit au chaud ». Elle offre la nuit, puis cinq rations.
 - **À 50 de fatigue :** une alerte propose de se reposer. Chaque victoire rappelle aussi la fatigue de l’équipe.
 
+### La mine
+
+Huit salles dessinées à la main, au-delà du pont. Le passeur, Barral, ouvre le passage une fois débarrassé du noyé qui frappe à sa porte.
+
+- **Grilles :** deux leviers, un de chaque côté, ouvrent la voie du milieu jusqu’au chef.
+- **Captifs :** trois à délivrer, chacun gardé par un groupe. Si les trois sont libres, ils retiennent l’arbalétrier du chef.
+- **Coffres :** trois, à ouvrir une seule fois.
+- **Retour des monstres :** tant que le chef vit, les salles se repeuplent après une nuit. Une fois le chef vaincu, la mine reste vide pour de bon.
+- **Fin de jeu :** la mine reviendra en mode roguelite, à part de l’histoire.
+
+### Les boss
+
+| Boss | Particularité |
+| --- | --- |
+| Mercadier, chef des routiers | Il excite ses hommes, puis frappe toute l’équipe sous la moitié de ses PV |
+| Le drac | Sous l’eau, il subit 70 % de dégâts en moins et annonce ses noyades. À mi-vie, il en sort : il frappe plus fort, mais subit 25 % de dégâts en plus |
+
+Un boss ne s’endort qu’un tour. Le drac donne la première larme, donc accès aux pièces rares. Ensuite, les noyés en portent parfois une.
+
+### Quêtes de la fin du chapitre
+
+| Quête | Personnage | Récompense |
+| --- | --- | --- |
+| Loups maigres | Sancie, bergère | Un pourpoint peu commun, des peaux et des deniers |
+| Le sel du passeur | Barral, passeur | La barque, qui relie la rivière et le bourg sans fatigue |
+| Fleurs de vase | Sœur Agnès | Antivenins et sels forts, utiles contre le drac |
+
+Après le drac, Azalaïs vit à la ferme. Ses paroles changent selon les nuits et annoncent le chapitre 2.
+
 ## Donjons, mode infini et ascension
 
 Un seul générateur sert aux donjons et au mode infini : il assemble au hasard des salles dessinées à la main.

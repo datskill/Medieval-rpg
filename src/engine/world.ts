@@ -1,4 +1,5 @@
-import { findPath, INN_DOOR, nearestWalkable, NODES, regionAt, SPAWNS, walkable, type Point, type Spawn, type WorldMap } from './map';
+import { findPath, INN_DOOR, MINE_DOOR, nearestWalkable, NODES, regionAt, SPAWNS, walkable, type Point, type Spawn, type WorldMap, type Zone } from './map';
+import { MINE_EXIT, MINE_NODES } from './mine';
 import type { MonsterId } from './types';
 
 /** Un déplacement case par case ; `x` et `y` sont interpolés entre deux cases. */
@@ -16,12 +17,15 @@ export interface Foe extends Mover {
 export type WorldEvent =
   | { type: 'combat'; spawn: Spawn }
   | { type: 'auberge' }
+  /** Entrée ou sortie de la mine. */
+  | { type: 'passage'; to: Zone }
   | { type: 'recolte'; nodeId: string }
   | { type: 'repere'; spawn: Spawn };
 
 export const HERO_SPEED = 5.4;
 const TRAITS: Record<MonsterId, { speed: number; sight: number }> = {
   loup: { speed: 4.7, sight: 4.5 }, routier: { speed: 4.1, sight: 4.2 }, noye: { speed: 3.3, sight: 3.6 }, quintaine: { speed: 0, sight: 0 },
+  arbaletrier: { speed: 3.8, sight: 5 }, chef: { speed: 0, sight: 0 }, drac: { speed: 0, sight: 0 },
 };
 /** Au-delà de cette distance de son repaire, un monstre renonce. */
 const LEASH = 9;
@@ -49,7 +53,7 @@ export class World {
   /** Répit après un combat ou une fuite, en secondes. */
   grace = 1.5;
 
-  constructor(readonly map: WorldMap, start: Point, defeated: string[], private gathered: string[], private rng: () => number, spawns: Spawn[] = SPAWNS) {
+  constructor(readonly map: WorldMap, start: Point, defeated: string[], private gathered: string[], private rng: () => number, spawns: Spawn[] = SPAWNS, private zone: Zone = 'pays') {
     const at = walkable(map, start.x, start.y) ? start : nearestWalkable(map, start, start) ?? start;
     this.hero = { x: at.x, y: at.y, cell: { ...at }, path: [] };
     this.foes = spawns.filter((s) => !defeated.includes(s.id)).map((spawn) => ({
@@ -91,11 +95,14 @@ export class World {
     const ev: WorldEvent[] = [];
     this.grace = Math.max(0, this.grace - dt);
     advance(this.hero, HERO_SPEED * dt, (c) => {
-      const node = NODES.find((n) => n.x === c.x && n.y === c.y && !this.gathered.includes(n.id));
+      const node = (this.zone === 'mine' ? MINE_NODES : NODES).find((n) => n.x === c.x && n.y === c.y && !this.gathered.includes(n.id));
       if (node) ev.push({ type: 'recolte', nodeId: node.id });
-      if (c.y === INN_DOOR.y && (c.x === INN_DOOR.x || c.x === INN_DOOR.x + 1)) {
+      const on = (d: Point) => c.y === d.y && (c.x === d.x || c.x === d.x + 1);
+      const door: WorldEvent | null = this.zone === 'mine' ? (on(MINE_EXIT) ? { type: 'passage', to: 'pays' } : null)
+        : on(INN_DOOR) ? { type: 'auberge' } : on(MINE_DOOR) ? { type: 'passage', to: 'mine' } : null;
+      if (door) {
         this.hero.path = [];
-        ev.push({ type: 'auberge' });
+        ev.push(door);
         return true;
       }
       return false;
@@ -117,7 +124,7 @@ export class World {
     f.timer -= dt;
     const home = f.spawn;
     const d = dist(f, this.hero);
-    const safe = regionAt(this.hero.cell.y) === 'bourg' || this.grace > 0 || f.stunned > 0;
+    const safe = regionAt(this.hero.cell.y, this.zone) === 'bourg' || this.grace > 0 || f.stunned > 0;
     const sight = TRAITS[home.monsters[0]].sight;
     if (f.mode === 'poursuite') {
       if (safe || d > sight + 3.5 || dist(f, home) > LEASH) { this.send(f, home, 'retour'); return; }
@@ -144,7 +151,7 @@ export class World {
     if (f.timer > 0) return;
     f.timer = 1 + this.rng() * 2.5;
     const p = { x: home.x + Math.round(this.rng() * 4 - 2), y: home.y + Math.round(this.rng() * 4 - 2) };
-    if (walkable(this.map, p.x, p.y) && regionAt(p.y) !== 'bourg') f.path = (findPath(this.map, f.cell, p, 120) ?? []).slice(0, 5);
+    if (walkable(this.map, p.x, p.y) && regionAt(p.y, this.zone) !== 'bourg') f.path = (findPath(this.map, f.cell, p, 120) ?? []).slice(0, 5);
   }
 
   private send(f: Foe, to: Point, mode: Foe['mode']) {

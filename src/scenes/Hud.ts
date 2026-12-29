@@ -6,7 +6,7 @@ import {
 } from '../engine/journey';
 import { castOf } from '../engine/cast';
 import { CLASSES, className } from '../engine/data';
-import { casesDone, isChoice, MATES, objective, SHOPS, tradeChosen, type Beat, type Cast, type Line } from '../engine/story';
+import { casesDone, chained, isChoice, MATES, objective, reached, SHOPS, tradeChosen, type Beat, type Cast, type Line } from '../engine/story';
 import type { ClassId, Stat } from '../engine/types';
 import { affinity, heroMaxHp, learnTrade } from '../engine/progression';
 import { markTravelHelpSeen, persistJourney, travel, travelHelpSeen } from '../store';
@@ -14,6 +14,11 @@ import { Button, C, frame, H, helpModal, hpBar, modal, RES, STORY_HELP, T, text,
 
 import { activeSides, DONE, SIDE, sideStep, stepOf } from '../engine/side';
 import type { Carte } from './Carte';
+
+const OTHERS: Record<string, string> = {
+  passeur: 'Barral', bergere: 'Sancie', azalais: 'Azalaïs', chef: 'Mercadier',
+  'captif-a': 'Guilhem', 'captif-b': 'Raimonde', 'captif-c': 'Jaumet', 'libre-a': 'Guilhem', 'libre-b': 'Raimonde', 'libre-c': 'Jaumet',
+};
 
 /** Interface posée sur la carte : état de l'équipe, sac, repos. */
 export class Hud extends Phaser.Scene {
@@ -24,7 +29,7 @@ export class Hud extends Phaser.Scene {
   private talk: { beats: Beat[]; i: number; cast: Cast; done: () => void } | null = null;
   private guides: Phaser.GameObjects.Graphics | null = null;
   /** Annonce à faire au prochain affichage de la carte. */
-  welcome = '';
+  welcome: [string, string] | null = null;
 
   constructor() { super('hud'); }
 
@@ -41,7 +46,7 @@ export class Hud extends Phaser.Scene {
     this.draw();
     // Pendant le prologue, l'histoire passe avant l'aide.
     if (!travelHelpSeen() && !travel.journey!.story) this.openHelp();
-    if (this.welcome) { const w = this.welcome; this.welcome = ''; this.time.delayedCall(90, () => this.announce(w, 'Son niveau suit le tien')); }
+    if (this.welcome) { const w = this.welcome; this.welcome = null; this.time.delayedCall(90, () => this.announce(...w)); }
   }
 
   draw() {
@@ -104,7 +109,7 @@ export class Hud extends Phaser.Scene {
     const box = this.add.container(0, travel.journey?.story ? (activeSides(travel.journey).length ? 108 : 60) : 0);
     box.add([
       text(this, W / 2, 138, title, 44, T.parchment, { stroke: '#1a1216', strokeThickness: 10 }).setOrigin(0.5),
-      text(this, W / 2, 182, sub, 27, T.gold, { stroke: '#1a1216', strokeThickness: 8 }).setOrigin(0.5),
+      text(this, W / 2, 166, sub, 27, T.gold, { stroke: '#1a1216', strokeThickness: 8, align: 'center' }).setOrigin(0.5, 0),
     ]);
     this.banner = box;
     this.tweens.add({ targets: box, alpha: 0, delay: 2200, duration: 500, onComplete: () => { box.destroy(); if (this.banner === box) this.banner = null; } });
@@ -192,6 +197,36 @@ export class Hud extends Phaser.Scene {
     this.open = box;
   }
 
+  /** La barque du passeur, une fois sa quête finie. */
+  openBoat(home: boolean, go: () => void) {
+    if (this.open) return;
+    const { box, top } = modal(this, 420, 'La barque de Barral');
+    box.add(text(this, W / 2, top + 108, home ? '« Au bourg ? Monte. Et garde les mains dans la barque. »' : 'Remonter la rivière jusqu\'au pont. Aucune fatigue, aucune rencontre.', 28, T.parchment, { align: 'center', wordWrap: { width: W - 150 } }).setOrigin(0.5, 0));
+    box.add(new Button(this, 60, top + 212, 600, 88, () => { this.close(); go(); }, 32).set({ title: home ? 'Descendre au bourg' : "Aller jusqu'au pont" }));
+    box.add(new Button(this, 210, top + 316, 300, 78, this.close, 28).set({ title: 'Rester ici', tone: 'red' }));
+    this.open = box;
+  }
+
+  /** Bilan de fin de chapitre. */
+  showEnding() {
+    this.open?.destroy();
+    const j = travel.journey!;
+    const st = j.story!;
+    const { box, top } = modal(this, 830, 'Fin du chapitre 1');
+    this.open = box;
+    box.add(text(this, W / 2, top + 96, 'Le Drac', 40, T.gold).setOrigin(0.5, 0));
+    j.party.forEach((h, i) => box.add(this.add.image(W / 2 + (i - (j.party.length - 1) / 2) * 136, top + 228, heroKey(this, h)).setScale(5)));
+    const rows: [string, string][] = [
+      ['Niveau', String(levelFor(j.xp))], ['Nuits passées', String(j.nights)],
+      ['Captifs délivrés de ta main', `${st.mine?.free.length ?? 0} sur 3`],
+      ['Quêtes secondaires', `${SIDE.filter((q) => stepOf(j, q.shop) === DONE).length} sur ${SIDE.length}`],
+      ['Coffres de la mine', `${st.mine?.chests.length ?? 0} sur 3`],
+    ];
+    rows.forEach(([a, b], i) => { box.add(text(this, 80, top + 326 + i * 44, a, 28)); box.add(text(this, W - 80, top + 326 + i * 44, b, 28, T.gold).setOrigin(1, 0)); });
+    box.add(text(this, W / 2, top + 566, "La larme de drac ouvre la forge aux pièces rares. Tu peux continuer à explorer, finir tes quêtes et parler à Azalaïs.", 26, T.dim, { align: 'center', wordWrap: { width: 580 } }).setOrigin(0.5, 0));
+    box.add(new Button(this, 160, top + 706, 400, 88, this.close, 32).set({ title: 'Continuer à jouer', tone: 'red' }));
+  }
+
   // ---------- Objectifs ----------
 
   /** Flèches vers les points hors de l'écran, en coordonnées d'interface. */
@@ -222,11 +257,17 @@ export class Hud extends Phaser.Scene {
     const lines: [string, string, string][] = [];
     lines.push(['La glaneuse', st.stage === 'panier' ? 'Azalaïs a disparu près de la forêt.' : "Son panier était couvert de vase, loin de l'eau.", st.stage === 'panier' ? T.gold : T.green]);
     if (past) lines.push(['Le métier', st.stage === 'metier' ? 'Quatre personnes du bourg peuvent te former.' : `Tu es ${className(j.party[0]).toLowerCase()}.`, st.stage === 'metier' ? T.gold : T.green]);
-    for (const m of MATES) {
+    const late = reached(st, 'passeur');
+    if (late) lines.push(['Les trois indices', 'Des routiers enlèvent les gens et accusent le drac.', T.green]);
+    else for (const m of MATES) {
       const s = st.cases[m.id];
       if (s !== 'attente') lines.push([`${m.caseName} (${m.name})`, s === 'faite' ? m.clue : `${m.task}.`, s === 'faite' ? T.green : T.gold]);
     }
-    if (st.stage === 'lames' || st.stage === 'fin') lines.push(['La mine', st.stage === 'fin' ? "L'entrée est sous les rochers, passé le pont." : 'Les gardes du sentier savent où elle est.', st.stage === 'fin' ? T.green : T.gold]);
+    if (st.stage === 'lames') lines.push(['La mine', 'Les gardes du sentier savent où elle est.', T.gold]);
+    if (late) lines.push(['Le pont', st.stage === 'passeur' ? 'Barral le tient fermé. Quelque chose sort de la rivière.' : 'Le neveu de Barral repose enfin. Le passage est libre.', st.stage === 'passeur' ? T.gold : T.green]);
+    if (reached(st, 'mine')) lines.push(['La mine', st.stage === 'mine' ? `Captifs délivrés : ${3 - chained(c).length} sur 3. Leviers : ${st.mine?.levers.length ?? 0} sur 2.` : "Le chef est vaincu, les captifs sont rentrés. Azalaïs n'y était pas.", st.stage === 'mine' ? T.gold : T.green]);
+    if (reached(st, 'drac')) lines.push(['Le drac', st.stage === 'drac' ? "Sous l'eau, il ne craint presque rien. À mi-vie, il en sort." : "Il gardait Azalaïs. Il n'était pas le seul, dit-elle.", st.stage === 'drac' ? T.gold : T.green]);
+    if (reached(st, 'maison')) lines.push(['Azalaïs', st.stage === 'maison' ? 'Vivante, mais sans souvenir. Sa mère attend.' : 'Elle est à la ferme. Elle regarde souvent vers l\'est.', st.stage === 'maison' ? T.gold : T.green]);
     if (tab === 'secondaire') {
       lines.length = 0;
       for (const q of SIDE) {
@@ -308,7 +349,7 @@ export class Hud extends Phaser.Scene {
       frame(g, px - 82, y + 24, 164, 172, C.panel, C.ink, 5);
       const mate = j.party.find((h) => h.id === line.who);
       box.add(this.add.image(px, y + 110, mate ? heroKey(this, mate) : npcKey(this, line.who, j.party[0].race)).setScale(5.6).setFlipX(mine));
-      const name = mine ? j.party[0].name : line.who === 'mere' ? 'Ta mère' : line.who === 'aubergiste' ? 'Ermessinde' : line.who === 'consul' ? 'Le consul' : SHOPS.find((x) => x.id === line.who)?.name ?? MATES.find((m) => m.id === line.who)!.name;
+      const name = mine ? j.party[0].name : line.who === 'mere' ? 'Ta mère' : line.who === 'aubergiste' ? 'Ermessinde' : OTHERS[line.who] ? OTHERS[line.who] : line.who === 'consul' ? 'Le consul' : SHOPS.find((x) => x.id === line.who)?.name ?? MATES.find((m) => m.id === line.who)!.name;
       box.add(text(this, px, y + 204, name, 26, T.ink).setOrigin(0.5, 0));
       box.add(text(this, mine ? 40 : 222, y + 30, line.text, 30, T.ink, { wordWrap: { width: W - 270 }, lineSpacing: -2 }));
     }

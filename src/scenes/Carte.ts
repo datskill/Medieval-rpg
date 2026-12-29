@@ -3,12 +3,14 @@ import { heroKey, npcKey } from '../heroart';
 import { iconKey } from '../icons';
 import { castOf } from '../engine/cast';
 import { enterRegion, gather, recruit } from '../engine/journey';
-import { finishSide, innTalk, motherTalk, shopTalk, sideGoals, sideOffers } from '../engine/side';
-import { bridgeClosed, dialogue, finish, goals, npcs, places, storySpawns, talk, type DialogueId, type ShopId, type Npc, type Place } from '../engine/story';
+import { DONE, finishSide, folkTalk, freeCaptive, innTalk, motherTalk, openChest, shopTalk, sideGoals, sideOffers, sidePlaces, stepOf, storyGift } from '../engine/side';
+import { baseOf, RARITY } from '../engine/gear';
+import { CHESTS, GATES, gatesOpen, LEVERS, MINE_H, MINE_NODES, MINE_START } from '../engine/mine';
+import { bridgeClosed, dialogue, finish, goals, npcs, places, reached, storySpawns, talk, type DialogueId, type ShopId, type Npc, type Place } from '../engine/story';
 import type { ClassId } from '../engine/types';
-import { BRIDGE_ROW, BUILDINGS, INN_DOOR, ITEMS, MAP_H, MAP_W, NODES, REGIONS, regionAt, SPAWNS, walkable, type Point, type RegionId, type WorldMap } from '../engine/map';
+import { BOAT, BRIDGE_ROW, BUILDINGS, FERRY, INN_DOOR, ITEMS, MAP_H, MAP_W, MINE_OUT, NODES, REGIONS, regionAt, SPAWNS, walkable, type Point, type RegionId, type WorldMap, type Zone } from '../engine/map';
 import { HERO_SPEED, World, type Foe } from '../engine/world';
-import { CELL, closedMap, PX, worldMap } from '../mapart';
+import { CELL, closedMap, mineMap, PX, worldMap } from '../mapart';
 import { persistJourney, travel } from '../store';
 import { C, calm, RES, T, text } from '../ui';
 import type { Hud } from './Hud';
@@ -45,6 +47,9 @@ export class Carte extends Phaser.Scene {
   private retarget = 0;
   private saveIn = 3;
   private leaving = false;
+  private zone: Zone = 'pays';
+  /** Pénombre de la mine, centrée sur l'équipe. */
+  private halo: Phaser.GameObjects.Image | null = null;
 
   constructor() { super('carte'); }
 
@@ -55,15 +60,19 @@ export class Carte extends Phaser.Scene {
     this.party = []; this.foes.clear(); this.nodes.clear(); this.keys.clear();
     this.leaving = false; this.saveIn = 3; this.decor = []; this.cullIn = 0;
     this.people = []; this.spots = []; this.storyLayer = []; this.meeting = null;
-    this.map = bridgeClosed(j.story) ? closedMap() : worldMap();
-    this.world = new World(this.map, j.pos, j.trip.defeated, j.trip.gathered, Math.random, j.story ? storySpawns(castOf(j), SPAWNS) : SPAWNS);
+    this.zone = j.zone ?? 'pays';
+    const under = this.zone === 'mine';
+    this.halo = null;
+    this.map = under ? mineMap(gatesOpen(j.story?.mine)) : bridgeClosed(j.story) ? closedMap() : worldMap();
+    this.world = new World(this.map, j.pos, j.trip.defeated, j.trip.gathered, Math.random, j.story ? storySpawns(castOf(j), SPAWNS) : SPAWNS, this.zone);
     this.hushed = data.away ? { ...this.world.hero.cell } : null;
     if (data.fled) this.world.fled(data.fled);
-    this.region = regionAt(this.world.hero.cell.y);
+    this.region = regionAt(this.world.hero.cell.y, this.zone);
 
-    this.add.image(0, 0, 'sol').setOrigin(0).setScale(SCALE).setDepth(-10);
-    this.scenery();
-    for (const n of NODES) {
+    this.add.image(0, 0, under ? 'sol-mine' : 'sol').setOrigin(0).setScale(SCALE).setDepth(-10);
+    if (under) this.halo = this.add.image(0, 0, 'halo').setScale(7).setDepth(9e4);
+    else this.scenery();
+    for (const n of under ? MINE_NODES : NODES) {
       if (j.trip.gathered.includes(n.id)) continue;
       const img = this.add.image(at(n.x), at(n.y), iconKey(n.item)).setScale(2.8).setDepth(at(n.y));
       if (!calm) this.tweens.add({ targets: img, y: img.y - 7, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
@@ -93,7 +102,7 @@ export class Carte extends Phaser.Scene {
 
     const cam = this.cameras.main;
     // La marge laisse voir les bords de la carte malgré l'interface.
-    cam.setZoom(RES).setBounds(0, -110, MAP_W * CELL, MAP_H * CELL + 300).setBackgroundColor(C.night);
+    cam.setZoom(RES).setBounds(0, -110, MAP_W * CELL, (under ? MINE_H : MAP_H) * CELL + 300).setBackgroundColor(under ? 0x0c0b10 : C.night);
     cam.startFollow(this.party[0].box, true, 0.14, 0.14, 0, -30);
     cam.fadeIn(180, 16, 31, 36);
 
@@ -131,6 +140,7 @@ export class Carte extends Phaser.Scene {
     }
     let house = 0;
     for (const b of BUILDINGS) {
+      if (b.kind === 'mine') text(this, (b.x + b.w / 2) * CELL, (b.y + b.h) * CELL + 14, 'Vieille mine', 24, T.parchment, { stroke: '#1a1216', strokeThickness: 7 }).setOrigin(0.5).setDepth(1);
       const key = b.kind === 'auberge' ? 'auberge-carte' : b.kind === 'maison' ? `maison-${house++ % 2}` : b.kind;
       this.add.image((b.x + b.w / 2) * CELL, (b.y + b.h) * CELL, key).setOrigin(0.5, 1).setScale(SCALE).setDepth((b.y + b.h) * CELL - 30);
     }
@@ -148,6 +158,7 @@ export class Carte extends Phaser.Scene {
     const same = (list: Point[], p: Point) => list.some((w) => w.x === p.x && w.y === p.y);
     const isGoal = (p: Point) => same(wanted, p);
     const j = travel.journey!;
+    const under = this.zone === 'mine';
     const side = [...sideOffers(j), ...sideGoals(j, MOTHER)];
     const keep = <O extends Phaser.GameObjects.GameObject>(o: O) => { this.storyLayer.push(o); return o; };
     const bob = (o: Phaser.GameObjects.Image) => { if (!calm) this.tweens.add({ targets: o, y: o.y - 10, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.inOut' }); return o; };
@@ -162,16 +173,33 @@ export class Carte extends Phaser.Scene {
       this.people.push({ npc, mark });
     }
     if (same(side, INN_DOOR)) keep(bob(this.add.image((INN_DOOR.x + 1) * CELL, at(INN_DOOR.y) - 130, 'indice-bleu').setScale(3).setDepth(1e5)));
-    for (const place of places(c)) {
-      const key = place.id === 'panier' ? 'panier' : 'indice';
+    for (const place of [...places(c), ...sidePlaces(j)]) {
+      if (place.id === 'chef') { this.chief(keep, place); continue; }
+      const key = place.id === 'panier' ? 'panier' : place.id === 'taniere' ? 'indice-bleu' : 'indice';
       const img = keep(bob(this.add.image(at(place.pos.x), at(place.pos.y), key).setScale(3.4).setDepth(at(place.pos.y))));
       this.spots.push({ place, img });
+    }
+    if (under) {
+      const m = c.story.mine;
+      if (!gatesOpen(m)) for (const g of GATES) keep(this.add.image((g.x + 1) * CELL, (g.y + 1) * CELL, 'grille').setOrigin(0.5, 1).setScale(SCALE).setDepth(at(g.y)));
+      for (const l of LEVERS) if (m?.levers.includes(l.id)) keep(this.add.image(at(l.pos.x), at(l.pos.y) + 16, 'levier-bas').setOrigin(0.5, 1).setScale(2.9).setDepth(at(l.pos.y)));
+      for (const x of CHESTS) if (m?.chests.includes(x.id)) keep(this.add.image(at(x.pos.x), at(x.pos.y) + 16, 'coffre-ouvert').setOrigin(0.5, 1).setScale(2.9).setDepth(at(x.pos.y)));
+      return;
     }
     if (bridgeClosed(c.story)) {
       const row = this.map.tiles[BRIDGE_ROW];
       const xs = row.map((_, x) => x).filter((x) => worldMap().tiles[BRIDGE_ROW][x] === 'pont');
       keep(this.add.image(((xs[0] + xs[xs.length - 1] + 1) / 2) * CELL, (BRIDGE_ROW + 1) * CELL - 6, 'barriere').setOrigin(0.5, 1).setScale(SCALE).setDepth((BRIDGE_ROW + 1) * CELL));
     }
+  }
+
+  /** Le chef attend au fond de sa salle, visible de loin. */
+  private chief(keep: <O extends Phaser.GameObjects.GameObject>(o: O) => O, place: Place) {
+    const a = this.actor('chef', place.pos.x, place.pos.y, 3.8);
+    a.box.setDepth(at(place.pos.y));
+    keep(a.box);
+    keep(text(this, at(place.pos.x), at(place.pos.y) + 38, 'Mercadier', 23, T.redLight, { stroke: '#1a1216', strokeThickness: 7 }).setOrigin(0.5).setDepth(at(place.pos.y) + 1));
+    this.spots.push({ place, img: a.sprite });
   }
 
   private nearby(): Npc | null {
@@ -191,7 +219,33 @@ export class Carte extends Phaser.Scene {
       if (quest) this.say(quest); else this.visit('commerce', { shop: npc.id });
       return;
     }
-    this.say((npc.id === 'mere' ? motherTalk(j) : null) ?? talk(npc.id, castOf(j)));
+    const st = j.story!;
+    if ((npc.id === 'barque' || npc.id === 'passeur') && stepOf(j, 'passeur') === DONE) { this.hud.openBoat(npc.id === 'passeur', () => this.sail(npc.id === 'passeur')); return; }
+    const quest = npc.id === 'mere' ? (st.stage === 'maison' ? null : motherTalk(j))
+      : npc.id === 'bergere' || (npc.id === 'passeur' && st.stage !== 'passeur') ? folkTalk(npc.id, j) : null;
+    this.say(quest ?? talk(npc.id, castOf(j)));
+  }
+
+  /** La barque relie la rivière et le bourg, sans fatigue ni rencontre. */
+  private sail(home: boolean) {
+    const j = travel.journey!;
+    this.leaving = true;
+    const to = home ? BOAT : FERRY;
+    j.pos = { x: to.x - 1, y: to.y };
+    const r = regionAt(j.pos.y);
+    if (!j.trip.regions.includes(r)) j.trip.regions.push(r);
+    persistJourney();
+    this.scene.restart({});
+  }
+
+  /** Entre dans la mine ou en sort. */
+  private cross(to: Zone) {
+    const j = travel.journey!;
+    this.leaving = true;
+    if (to === 'mine') { j.zone = 'mine'; j.pos = { ...MINE_START }; if (!j.story!.mine?.seen && !j.story!.queue.includes('entree-mine')) j.story!.queue.push('entree-mine'); enterRegion(j, 'mine'); }
+    else { delete j.zone; j.pos = { ...MINE_OUT }; enterRegion(j, 'riviere'); }
+    persistJourney();
+    this.scene.restart({});
   }
 
   /** Ouvre un écran par-dessus la carte, mise en pause telle quelle. */
@@ -221,10 +275,27 @@ export class Carte extends Phaser.Scene {
     const j = travel.journey!;
     this.hud.play(dialogue(id, castOf(j)), castOf(j), () => {
       const out = finish(id, j.story!) ?? finishSide(id, j);
+      storyGift(j, id);
       if (out?.type === 'rejoint') recruit(j, out.mate);
       persistJourney();
       if (out?.type === 'combat') { this.leave('combat', { mode: 'histoire', fight: out.fight }, true); return; }
       if (out?.type === 'auberge') { this.leave('auberge-menu', {}); return; }
+      if (out?.type === 'pont' || out?.type === 'grilles') {
+        // Le passage s'ouvre : on repart avec la nouvelle carte.
+        this.save();
+        this.hud.welcome = out.type === 'pont' ? ['Le pont est ouvert', 'La mine est juste en face'] : ['Les grilles sont levées', 'La voie du milieu est libre'];
+        this.scene.restart({});
+        return;
+      }
+      if (out?.type === 'coffre') {
+        const got = openChest(j, out.id, Math.random);
+        if (got) this.hud.announce('Coffre', `${got.text}${got.gear ? `\n${baseOf(got.gear).name}, ${RARITY[got.gear.rarity].toLowerCase()}` : ''}`);
+      }
+      if (out?.type === 'libre') {
+        freeCaptive(j, out.id);
+        const n = j.story!.mine!.free.length;
+        this.hud.announce('Captif délivré', n < 3 ? `${n} sur 3, +20 expérience` : 'Tous libres : ils occuperont un garde du chef');
+      }
       if (out?.type === 'commerce') { this.visit('commerce', { shop: out.shop }); return; }
       if (out?.type === 'metier') { this.hud.openTrade(out.trade, () => { this.save(); this.scene.restart({}); }); return; }
       if (out?.type === 'rejoint') {
@@ -232,12 +303,13 @@ export class Carte extends Phaser.Scene {
         // On repart avec le compagnon derrière soi et les bons monstres.
         this.save();
         this.scene.restart({});
-        this.hud.welcome = `${mate.name} t'accompagne`;
+        this.hud.welcome = [`${mate.name} t'accompagne`, 'Son niveau suit le tien'];
         return;
       }
       this.cast();
       this.hud.draw();
       if (id === 'intro') this.hud.firstHelp();
+      if (out?.type === 'fin') { this.save(); this.hud.showEnding(); }
     });
   }
 
@@ -317,6 +389,12 @@ export class Carte extends Phaser.Scene {
           this.say(hello);
           return;
         }
+        if (e.type === 'passage') {
+          const s = travel.journey!.story;
+          this.marker.setVisible(false);
+          if (e.to === 'pays' || (s && reached(s, 'mine'))) { this.cross(e.to); return; }
+          this.hud.announce('Vieille mine', "L'entrée est bouchée");
+        }
         if (e.type === 'recolte') this.collect(e.nodeId);
       }
       this.tellStory();
@@ -365,7 +443,7 @@ export class Carte extends Phaser.Scene {
 
   private crossRegion() {
     const c = this.world.hero.cell;
-    const r = regionAt(c.y);
+    const r = regionAt(c.y, this.zone);
     if (r === this.region) return;
     this.region = r;
     const tired = enterRegion(travel.journey!, r);
@@ -381,6 +459,7 @@ export class Carte extends Phaser.Scene {
     if (Math.hypot(h.x - last.x, h.y - last.y) > 0.125) { this.trail.unshift({ x: h.x, y: h.y }); this.trail.length = 40; }
     const moving = h.path.length > 0;
     if (!moving) this.marker.setVisible(false);
+    this.halo?.setPosition(at(h.x), at(h.y));
     this.party.forEach((a, i) => {
       const p = i ? this.trail[Math.min(this.trail.length - 1, i * 7)] : h;
       this.pose(a, p.x, p.y, moving, dt, 1);

@@ -118,12 +118,16 @@ export interface MonsterDef {
   hp: number;
   power: number;
   hint: string;
+  boss?: boolean;
 }
 export const MONSTERS: Record<MonsterId, MonsterDef> = {
   loup: { id: 'loup', name: 'Loup maigre', hp: 34, power: 8, hint: 'Vise le plus blessé et excite la meute.' },
   routier: { id: 'routier', name: 'Routier', hp: 52, power: 10, hint: 'Se met en garde, puis frappe très fort.' },
   quintaine: { id: 'quintaine', name: 'Quintaine', hp: 58, power: 7, hint: "Un mannequin d'entraînement. Frappe-le, il tourne et te rend le coup." },
   noye: { id: 'noye', name: 'Noyé', hp: 60, power: 9, hint: "Empoisonne et noie toute l'équipe sous la vase." },
+  arbaletrier: { id: 'arbaletrier', name: 'Arbalétrier', hp: 40, power: 10, hint: 'Vise un tour entier, puis tire très fort sur le plus blessé. Interromps-le.' },
+  chef: { id: 'chef', name: 'Mercadier', hp: 105, power: 11, boss: true, hint: "Le chef des routiers. Il excite ses hommes, puis frappe tout le monde quand il est blessé." },
+  drac: { id: 'drac', name: 'Le drac', hp: 170, power: 12, boss: true, hint: "Sous l'eau, il encaisse et noie. À mi-vie, il remonte : plus dangereux, mais plus fragile." },
 };
 
 /** Montée en difficulté d'une rencontre à la suivante. */
@@ -165,6 +169,8 @@ export function describeStatus(x: Status): { name: string; text: string; good: b
     case 'piege': return { name: 'Piège à loup', text: `Environ ${pv} dégâts au prochain ennemi qui attaque`, good: true };
     case 'elan': return { name: 'Paré', text: `Subit ${v} de dégâts en moins`, good: true };
     case 'rage': return { name: 'Enragé', text: `Inflige ${v} de dégâts en plus`, good: true };
+    case 'plongeon': return { name: "Sous l'eau", text: `Subit ${v} de dégâts en moins`, good: true };
+    case 'expose': return { name: "Hors de l'eau", text: `Subit ${v} de dégâts en plus`, good: false };
     case 'garde': return { name: 'En garde', text: `Subit ${v} de dégâts en moins`, good: true };
   }
 }

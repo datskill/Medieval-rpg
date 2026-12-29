@@ -8,17 +8,20 @@ export const MAP_H = 58;
 export type Tile = 'herbe' | 'chemin' | 'terre' | 'eau' | 'pont' | 'ble' | 'arbre' | 'rocher' | 'mur' | 'cloture' | 'porte';
 const BLOCKING = new Set<Tile>(['eau', 'arbre', 'rocher', 'mur', 'cloture']);
 
-export type RegionId = 'bourg' | 'chemin' | 'foret' | 'riviere';
+/** Deux cartes : le pays, et l'intérieur de la mine. */
+export type Zone = 'pays' | 'mine';
+export type RegionId = 'bourg' | 'chemin' | 'foret' | 'riviere' | 'mine';
 export const REGIONS: Record<RegionId, { name: string; hint: string }> = {
   bourg: { name: 'Le bourg', hint: "L'auberge est ouverte" },
   chemin: { name: 'Les champs', hint: 'Loups et routiers isolés' },
   foret: { name: 'La forêt', hint: 'Meutes et embuscades' },
   riviere: { name: 'La rivière', hint: "On n'y va plus la nuit" },
+  mine: { name: 'La mine', hint: 'Les salles vidées le restent jusqu\'à la nuit' },
 };
-export const regionAt = (y: number): RegionId => (y >= 44 ? 'bourg' : y >= 34 ? 'chemin' : y >= 17 ? 'foret' : 'riviere');
+export const regionAt = (y: number, zone: Zone = 'pays'): RegionId => (zone === 'mine' ? 'mine' : y >= 44 ? 'bourg' : y >= 34 ? 'chemin' : y >= 17 ? 'foret' : 'riviere');
 
 export interface Point { x: number; y: number }
-export interface Building extends Point { kind: 'auberge' | 'maison' | 'chapelle' | 'puits' | 'ferme' | 'forge' | 'etal'; w: number; h: number }
+export interface Building extends Point { kind: 'auberge' | 'maison' | 'chapelle' | 'puits' | 'ferme' | 'forge' | 'etal' | 'mine'; w: number; h: number }
 export const BUILDINGS: Building[] = [
   { kind: 'auberge', x: 22, y: 46, w: 6, h: 4 },
   { kind: 'forge', x: 12, y: 46, w: 4, h: 3 },
@@ -28,9 +31,17 @@ export const BUILDINGS: Building[] = [
   { kind: 'chapelle', x: 12, y: 52, w: 4, h: 4 },
   { kind: 'ferme', x: 30, y: 41, w: 4, h: 3 },
   { kind: 'puits', x: 18, y: 50, w: 1, h: 1 },
+  { kind: 'mine', x: 22, y: 1, w: 6, h: 4 },
 ];
 /** Seuil de l'auberge : marcher dessus fait entrer. */
 export const INN_DOOR: Point = { x: 24, y: 49 };
+/** Entrée de la mine, large de deux cases, et la place où l'on en ressort. */
+export const MINE_DOOR: Point = { x: 24, y: 4 };
+export const MINE_OUT: Point = { x: 24, y: 6 };
+/** Le passeur, sa barque au bourg, et le gour où se cache le drac. */
+export const FERRY: Point = { x: 24, y: 12 };
+export const BOAT: Point = { x: 34, y: 54 };
+export const GOUR: Point = { x: 8, y: 12 };
 export const START: Point = { x: 24, y: 51 };
 /** Devant la ferme familiale, où commence l'histoire. */
 export const FARM: Point = { x: 31, y: 45 };
@@ -81,6 +92,7 @@ export const STORY_SPOTS: Point[] = [
   { x: 29, y: 45 }, { x: 18, y: 52 }, { x: 23, y: 44 }, { x: 11, y: 50 }, { x: 28, y: 52 }, { x: 26, y: 51 },
   { x: 11, y: 48 }, { x: 18, y: 48 }, { x: 10, y: 54 },
   { x: 26, y: 34 }, { x: 14, y: 38 }, { x: 12, y: 30 }, { x: 25, y: 28 }, { x: 31, y: 32 }, { x: 19, y: 20 },
+  FERRY, GOUR, { x: 33, y: 45 }, { x: 24, y: 44 }, { x: 16, y: 43 }, { x: 34, y: 28 }, { x: 19, y: 46 }, { x: 28, y: 53 }, { x: 17, y: 51 },
 ];
 
 export interface WorldMap { tiles: Tile[][] }
@@ -96,11 +108,11 @@ export function buildMap(): WorldMap {
     for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) put(i, j, v);
   };
 
-  const density: Record<RegionId, number> = { bourg: 0.02, chemin: 0.05, foret: 0.36, riviere: 0.13 };
+  const density: Record<Exclude<RegionId, 'mine'>, number> = { bourg: 0.02, chemin: 0.05, foret: 0.36, riviere: 0.13 };
   for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
     const border = x < 2 || y < 1 || x >= MAP_W - 2 || y >= MAP_H - 1;
     const r = rnd();
-    if (border || r < density[regionAt(y)]) put(x, y, 'arbre');
+    if (border || r < density[regionAt(y) as Exclude<RegionId, 'mine'>]) put(x, y, 'arbre');
     else if (regionAt(y) !== 'bourg' && r > 0.985) put(x, y, 'rocher');
   }
 
@@ -115,6 +127,10 @@ export function buildMap(): WorldMap {
     const top = 8 + Math.round(Math.sin(x / 5) * 1.2);
     fill(x, top, 1, 3, 'eau');
   }
+
+  // La rivière revient derrière le bourg : la barque du passeur y accoste.
+  fill(35, 51, 5, 7, 'eau');
+  fill(34, 55, 1, 3, 'eau');
 
   // Sentiers, larges de deux cases.
   const path = (pts: [number, number][]) => {
@@ -141,6 +157,9 @@ export function buildMap(): WorldMap {
   for (const b of BUILDINGS) fill(b.x, b.y, b.w, b.h, 'mur');
   put(INN_DOOR.x, INN_DOOR.y, 'porte');
   put(INN_DOOR.x + 1, INN_DOOR.y, 'porte');
+  put(MINE_DOOR.x, MINE_DOOR.y, 'porte');
+  put(MINE_DOOR.x + 1, MINE_DOOR.y, 'porte');
+  for (const x of [33, 34, 35]) put(x, BOAT.y, 'pont');
 
   // Clairières autour des monstres et des plantes, pour ne jamais les enfermer.
   const clear = (c: Point, r: number) => {

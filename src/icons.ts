@@ -81,10 +81,15 @@ Object.assign(SPELL_ICONS, {
   reveil: ['#24304f', (r) => { r(3, 7, 8, 7, S); r(4, 9, 6, 4, W); r(4, 5, 6, 2, B); r(12, 2, 1, 4, Y); r(10, 3, 5, 1, Y); r(6, 1, 1, 3, W); r(8, 2, 1, 2, W); }],
 } satisfies Record<string, [string, Draw]>);
 
+Object.assign(SPELL_ICONS, {
+  plongeon: ['#1b3a48', (r) => { r(1, 7, 14, 8, '#2f6f9a'); r(1, 7, 14, 1, C); r(3, 6, 3, 1, W); r(9, 6, 4, 1, W); r(5, 10, 6, 3, '#1c3a48'); r(6, 11, 1, 1, Y); r(9, 11, 1, 1, Y); r(7, 1, 2, 3, S); r(6, 3, 4, 1, S); r(7, 4, 2, 1, S); }],
+  expose: ['#5a2a26', (r, l) => { r(4, 3, 8, 10, '#3f7f6a'); r(3, 5, 10, 6, '#3f7f6a'); r(5, 4, 3, 3, '#6fb394'); l(8, 2, 6, 7, W); l(6, 7, 10, 9, W); l(10, 9, 7, 14, W); r(1, 1, 2, 2, R); r(13, 1, 2, 2, R); r(13, 13, 2, 2, R); r(1, 13, 2, 2, R); }],
+} satisfies Record<string, [string, Draw]>);
+
 export const STATUS_ICON: Record<StatusKind | 'protege', string> = {
   poison: 'poison', saignement: 'saignement', rage: 'rage', garde: 'garde',
   regen: 'tisane', marque: 'marque', ecorce: 'ecorce', chant: 'chant', moquerie: 'moquerie', aveugle: 'poudre', sommeil: 'berceuse',
-  mur: 'mur', ligne: 'ligne', provocation: 'provocation', riposte: 'riposte', piege: 'piege', elan: 'garde', tonique: 'tonique', protege: 'interposition',
+  mur: 'mur', ligne: 'ligne', provocation: 'provocation', riposte: 'riposte', piege: 'piege', elan: 'garde', tonique: 'tonique', plongeon: 'plongeon', expose: 'expose', protege: 'interposition',
 };
 
 export const iconKey = (id: string) => `icone-${id}`;

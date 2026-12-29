@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import { canvas, noise } from './art';
+import { buildMine, GATES, MINE_H } from './engine/mine';
 import { buildMap, closeBridge, MAP_H, MAP_W, regionAt, type Tile, type WorldMap } from './engine/map';
 
 /** Pixels par case dans les textures, et à l'écran. */
@@ -12,7 +13,40 @@ let closed: WorldMap | null = null;
 /** Même carte, pont barré. */
 export const closedMap = () => (closed ??= closeBridge(worldMap()));
 
+const mines: Partial<Record<'open' | 'shut', WorldMap>> = {};
+export const mineMap = (open: boolean) => (mines[open ? 'open' : 'shut'] ??= buildMine(open));
+
 export function makeMapTextures(scene: Phaser.Scene) {
+  canvas(scene, 'sol-mine', MAP_W * PX, MINE_H * PX, drawMineGround);
+  canvas(scene, 'mine', 100, 78, mineMouth);
+  canvas(scene, 'barque', 34, 20, (c) => {
+    const r = pen(c);
+    r(1, 6, 32, 9, INK); r(4, 14, 26, 4, INK); r(2, 7, 30, 6, '#8a5a34'); r(2, 7, 30, 1, '#b07a48'); r(5, 13, 24, 4, '#6b4427'); r(6, 9, 22, 3, '#3c2618'); r(10, 8, 3, 5, '#a5743f'); r(21, 8, 3, 5, '#a5743f');
+    r(15, 1, 2, 12, '#7a5230'); r(26, 3, 5, 4, INK); r(27, 4, 3, 3, '#f4c04a');
+  });
+  canvas(scene, 'grille', 32, 26, (c) => {
+    const r = pen(c);
+    for (let i = 0; i < 6; i++) { r(i * 6, 0, 4, 26, INK); r(i * 6 + 1, 1, 2, 23, '#8b949d'); r(i * 6 + 1, 1, 1, 23, '#cfd4d8'); }
+    for (const y of [5, 15]) { r(0, y, 32, 4, INK); r(0, y + 1, 32, 2, '#6a727b'); }
+  });
+  for (const [key, down] of [['levier', false], ['levier-bas', true]] as const) canvas(scene, key, 20, 24, (c) => {
+    const r = pen(c);
+    r(3, 15, 14, 8, INK); r(4, 16, 12, 6, '#6e655e'); r(4, 16, 12, 1, '#a59a8e'); r(8, 14, 4, 3, INK);
+    if (down) { for (let i = 0; i < 6; i++) r(10 + i, 14 - i * 0.6, 3, 3, '#7a5230'); r(15, 9, 4, 4, INK); r(16, 10, 2, 2, '#6fa04c'); }
+    else { for (let i = 0; i < 8; i++) r(9 - i * 0.6, 14 - i * 1.3, 3, 3, '#7a5230'); r(2, 1, 5, 5, INK); r(3, 2, 3, 3, '#c8402a'); }
+  });
+  for (const [key, open] of [['coffre', false], ['coffre-ouvert', true]] as const) canvas(scene, key, 20, 18, (c) => {
+    const r = pen(c);
+    r(1, 7, 18, 11, INK); r(2, 8, 16, 9, '#8a5a34'); r(2, 13, 16, 1, '#5c3a22');
+    if (open) { r(2, 6, 16, 4, '#1a1216'); r(1, 0, 18, 7, INK); r(2, 1, 16, 5, '#6b4427'); } else { r(1, 3, 18, 6, INK); r(2, 4, 16, 4, '#a5743f'); r(8, 7, 4, 5, INK); r(9, 8, 2, 3, '#f2c14a'); }
+    for (const x of [3, 15]) r(x, 8, 2, 9, '#8b949d');
+  });
+  // Lueur de torche : le reste de la mine se devine.
+  canvas(scene, 'halo', 256, 256, (c) => {
+    const g = c.createRadialGradient(128, 128, 26, 128, 128, 128);
+    g.addColorStop(0, 'rgba(8,8,14,0)'); g.addColorStop(0.55, 'rgba(8,8,14,.22)'); g.addColorStop(1, 'rgba(8,8,14,.62)');
+    c.fillStyle = g; c.fillRect(0, 0, 256, 256);
+  });
   canvas(scene, 'sol', MAP_W * PX, MAP_H * PX, drawGround);
   canvas(scene, 'chene', 28, 34, (c) => tree(c, ['#1f3f2b', '#2d5a36', '#427a43', '#5f9a50']));
   canvas(scene, 'hetre', 28, 34, (c) => tree(c, ['#2b3f22', '#47602c', '#66803a', '#8a9f4c']));
@@ -64,6 +98,64 @@ export function makeMapTextures(scene: Phaser.Scene) {
     r(1, 12, 20, 13, INK); r(2, 13, 18, 11, '#8a9094'); r(4, 14, 14, 4, '#1c3a48'); r(2, 19, 18, 1, '#6a7074'); r(8, 20, 1, 4, '#6a7074'); r(14, 20, 1, 4, '#6a7074');
     r(2, 3, 2, 11, '#6b4427'); r(18, 3, 2, 11, '#6b4427'); r(0, 0, 22, 5, INK); r(1, 1, 20, 3, '#a5402a');
   });
+}
+
+function drawMineGround(c: CanvasRenderingContext2D) {
+  const r = pen(c);
+  const { tiles } = mineMap(true);
+  const at = (x: number, y: number): Tile => tiles[Math.min(MAP_H - 1, Math.max(0, y))][Math.min(MAP_W - 1, Math.max(0, x))];
+  const rock = (x: number, y: number) => at(x, y) === 'mur';
+  for (let y = 0; y < MINE_H; y++) for (let x = 0; x < MAP_W; x++) {
+    const X = x * PX, Y = y * PX, n = y * MAP_W + x, t = at(x, y);
+    if (t === 'mur') {
+      r(X, Y, PX, PX, '#17151b');
+      for (let i = 0; i < 3; i++) r(X + noise(n * 3 + i) * 12, Y + noise(n * 5 + i) * 13, 3, 2, i % 2 ? '#201d25' : '#131117');
+      // Face visible de la paroi, au-dessus d'un sol.
+      if (!rock(x, y + 1)) {
+        r(X, Y + 1, PX, 15, '#4a4148'); r(X, Y + 1, PX, 2, '#6b5f66');
+        for (let i = 0; i < 5; i++) { r(X + noise(n * 7 + i) * 12, Y + 4 + noise(n * 9 + i) * 9, 4, 2, i % 2 ? '#5a4f56' : '#3a333a'); }
+        if (noise(n + 77) > 0.82) { r(X + 5, Y + 7, 3, 1, '#cfd4d8'); r(X + 8, Y + 9, 2, 1, '#8b949d'); }
+        if (x % 5 === 0) { r(X + 5, Y, 5, 16, INK); r(X + 6, Y, 3, 16, '#7a5230'); r(X + 6, Y, 1, 16, '#a5743f'); }
+        else if (x % 5 === 2 && y % 2) { r(X + 7, Y + 7, 2, 5, '#6b4427'); r(X + 6, Y + 3, 4, 5, '#e8742c'); r(X + 7, Y + 2, 2, 4, '#f4c04a'); }
+      }
+      if (!rock(x - 1, y)) r(X, Y, 2, PX, '#3a333a');
+      if (!rock(x + 1, y)) r(X + PX - 2, Y, 2, PX, '#3a333a');
+      if (!rock(x, y - 1)) r(X, Y, PX, 2, '#3a333a');
+      continue;
+    }
+    r(X, Y, PX, PX, '#6a594a');
+    for (let i = 0; i < 6; i++) r(X + noise(n * 4 + i) * 14, Y + noise(n * 6 + i) * 14, 2, 1, i % 2 ? '#7d6a58' : '#56483c');
+    if (noise(n + 321) > 0.9) { r(X + 4, Y + 6, 4, 3, '#4a4148'); r(X + 4, Y + 6, 3, 1, '#6b5f66'); }
+    if (rock(x, y - 1)) r(X, Y, PX, 4, 'rgba(15,12,18,.4)');
+    if (t === 'eau') {
+      r(X, Y, PX, PX, '#1f4a55');
+      for (let i = 0; i < 4; i++) r(X + noise(n * 3 + i) * 11, Y + 2 + noise(n * 7 + i) * 12, 4, 1, i % 2 ? '#3f7f88' : '#17383f');
+      if (at(x, y - 1) !== 'eau' && !rock(x, y - 1)) r(X, Y, PX, 2, '#3a3028');
+      if (at(x, y + 1) !== 'eau' && !rock(x, y + 1)) r(X, Y + 14, PX, 2, '#7fc0c4');
+    }
+    // Rails du puits central jusqu'à la salle du chef.
+    if ((x === 19 || x === 20) && y > 10) {
+      if (y % 1 === 0) { r(X + (x === 19 ? 4 : 0), Y + 3, 12, 2, '#4b3220'); r(X + (x === 19 ? 4 : 0), Y + 11, 12, 2, '#4b3220'); }
+      r(X + (x === 19 ? 7 : 7), Y, 2, PX, '#8b949d'); r(X + 7, Y, 1, PX, '#cfd4d8');
+    }
+    if (t === 'porte') { r(X, Y + 4, PX, 12, '#d9e0b8'); r(X, Y + 4, PX, 2, '#a5a884'); }
+  }
+  for (const g of GATES) for (const dx of [-1, 2]) { r((g.x + dx) * PX + 4, g.y * PX - 6, 8, 22, INK); r((g.x + dx) * PX + 5, g.y * PX - 5, 6, 20, '#6b4427'); r((g.x + dx) * PX + 5, g.y * PX - 5, 2, 20, '#a5743f'); }
+}
+
+/** Entrée de la mine, sous les rochers. */
+function mineMouth(c: CanvasRenderingContext2D) {
+  const r = pen(c);
+  r(4, 22, 92, 56, INK); r(12, 10, 74, 20, INK); r(28, 2, 42, 14, INK);
+  r(5, 24, 90, 53, '#5a5b60'); r(14, 12, 70, 16, '#6f7075'); r(30, 4, 38, 12, '#85868b');
+  for (let i = 0; i < 60; i++) { const y = 6 + noise(i + 3) * 66, half = y < 14 ? 17 : y < 26 ? 33 : 44; r(50 - half + noise(i + 40) * (half * 2 - 8), y, 5 + noise(i) * 7, 3, ['#77787d', '#4b4c51', '#66676c'][i % 3]); }
+  r(30, 4, 30, 2, '#a5a6ab'); r(14, 12, 14, 2, '#96979c'); r(5, 24, 12, 2, '#85868b'); r(80, 24, 14, 2, '#85868b');
+  for (const [x, y] of [[20, 10], [62, 3], [8, 22]]) { r(x, y, 12, 2, '#5f7a3c'); r(x + 2, y + 2, 6, 2, '#4a6230'); }
+  r(26, 36, 48, 42, INK); r(32, 42, 36, 36, '#0b090d'); r(36, 60, 28, 18, '#1c181d');
+  for (const x of [27, 67]) { r(x, 37, 6, 41, '#7a5230'); r(x, 37, 2, 41, '#a5743f'); }
+  r(23, 33, 54, 7, INK); r(24, 34, 52, 5, '#8a5a34'); r(24, 34, 52, 1, '#b07a48');
+  r(44, 62, 2, 16, '#8b949d'); r(55, 62, 2, 16, '#8b949d'); for (let y = 63; y < 78; y += 5) r(41, y, 19, 2, '#5c3a22');
+  r(18, 44, 2, 8, '#6b4427'); r(16, 38, 6, 7, '#e8742c'); r(17, 36, 4, 6, '#f4c04a');
 }
 
 const INK = '#1a1216';

@@ -85,6 +85,7 @@ function pick<T>(s: CombatState, list: T[]): T {
   return list[Math.floor(s.rng() * list.length)];
 }
 
+const HALF = 0.5;
 function chooseIntent(s: CombatState, e: EnemyUnit): Intent {
   const targets = alive(s.heroes);
   const random = () => pick(s, targets).id;
@@ -110,16 +111,51 @@ function chooseIntent(s: CombatState, e: EnemyUnit): Intent {
       return step === 1
         ? { name: 'Vague de vase', kind: 'zone', mult: 0.75, targetId: null }
         : { name: 'Noyade', kind: 'coup', mult: 1.7, targetId: weakest(), heavy: true };
+    case 'arbaletrier':
+      if (step === 0) return { name: 'Carreau', kind: 'coup', mult: 0.9, targetId: random() };
+      return step === 1
+        ? { name: 'Vise', kind: 'attente', mult: 0, targetId: null }
+        : { name: 'Tir ajusté', kind: 'coup', mult: 2.2, targetId: weakest(), heavy: true };
+    case 'chef':
+      if (step === 0) return { name: 'Fléau', kind: 'coup', mult: 1.2, targetId: random() };
+      if (step === 2) return { name: "Coup d'assommoir", kind: 'coup', mult: 2.2, targetId: random(), heavy: true };
+      if (e.hp < e.maxHp * HALF) return { name: 'Moulinet', kind: 'zone', mult: 0.85, targetId: null };
+      return alive(s.enemies).length > 1
+        ? { name: 'Aux armes !', kind: 'rage', mult: 0, targetId: null }
+        : { name: 'Garde', kind: 'garde', mult: 0, targetId: null };
+    case 'drac':
+      if (e.phase === 2) {
+        if (step === 0) return { name: 'Griffes', kind: 'coup', mult: 1.4, targetId: random() };
+        return step === 1
+          ? { name: 'Coup de queue', kind: 'zone', mult: 0.85, targetId: null }
+          : { name: 'Engloutir', kind: 'coup', mult: 2.2, targetId: weakest(), heavy: true };
+      }
+      if (step === 0) return { name: 'Plongée', kind: 'plonge', mult: 0, targetId: null };
+      return step === 1
+        ? { name: 'Noyade', kind: 'coup', mult: 2, targetId: random(), heavy: true, poison: 0.3 }
+        : { name: 'Eaux noires', kind: 'zone', mult: 0.6, targetId: null };
   }
 }
 
-function planIntents(s: CombatState) {
+/** Le drac quitte l'eau à mi-vie : ses défenses tombent, ses coups changent. */
+function surface(e: EnemyUnit, ev?: CombatEvent[]) {
+  if (e.monster !== 'drac' || e.phase === 2 || e.hp > e.maxHp * HALF) return;
+  e.phase = 2;
+  e.step = 0;
+  e.statuses = e.statuses.filter((x) => x.kind !== 'plongeon');
+  addStatus(e, 'expose', 0.25, 99);
+  ev?.push({ type: 'action', sourceId: e.id, label: "Il sort de l'eau !" });
+}
+
+function planIntents(s: CombatState, ev?: CombatEvent[]) {
   for (const e of alive(s.enemies)) {
+    surface(e, ev);
     e.redirectTo = null;
     e.redirectBonus = 1;
     e.intent = statusOf(e, 'sommeil') ? null : chooseIntent(s, e);
     // La garde protège dès l'annonce, pendant le tour du joueur.
     if (e.intent?.kind === 'garde') addStatus(e, 'garde', 0.6, 1);
+    if (e.intent?.kind === 'plonge') addStatus(e, 'plongeon', 0.7, 1);
   }
 }
 
@@ -144,8 +180,8 @@ function outgoing(u: Unit): number {
 }
 const armorOf = (u: Unit) => ('armor' in u ? (u as HeroUnit).armor : 0);
 function incoming(u: Unit): number {
-  const cut = ['mur', 'ligne', 'ecorce', 'garde', 'provocation', 'elan'] as StatusKind[];
-  return cut.reduce((m, k) => m * (1 - val(u, k)), (1 + val(u, 'marque')) * (1 - armorOf(u)));
+  const cut = ['mur', 'ligne', 'ecorce', 'garde', 'provocation', 'elan', 'plongeon'] as StatusKind[];
+  return cut.reduce((m, k) => m * (1 - val(u, k)), (1 + val(u, 'marque') + val(u, 'expose')) * (1 - armorOf(u)));
 }
 
 /** Dégâts annoncés pour l'action d'un ennemi, sans la part de hasard. */
@@ -338,7 +374,8 @@ export function act(s: CombatState, a: PlayerAction): CombatEvent[] {
     case 'poudre': addStatus(target!, 'aveugle', V.poudre * m, 1); say(target!, 'Aveuglé'); break;
     case 'berceuse': {
       const e = target as EnemyUnit;
-      addStatus(e, 'sommeil', 0, rank >= 2 ? 3 : 2);
+      // Un chef ou une créature ancienne ne dort qu'un tour.
+      addStatus(e, 'sommeil', 0, MONSTERS[e.monster].boss ? 1 : rank >= 2 ? 3 : 2);
       e.intent = null;
       e.redirectTo = null;
       say(e, 'Endormi');
@@ -355,7 +392,7 @@ function enemyAct(s: CombatState, e: EnemyUnit, ev: CombatEvent[]) {
     return;
   }
   ev.push({ type: 'action', sourceId: e.id, label: it.name });
-  if (it.kind === 'garde' || it.kind === 'attente') return;
+  if (it.kind === 'garde' || it.kind === 'attente' || it.kind === 'plonge') return;
   if (it.kind === 'rage') {
     alive(s.enemies).forEach((x) => { addStatus(x, 'rage', 0.25, 2); ev.push({ type: 'texte', targetId: x.id, text: 'Enragé' }); });
     return;
@@ -417,7 +454,7 @@ export function endRound(s: CombatState): CombatEvent[] {
     for (const id of Object.keys(h.cooldowns)) h.cooldowns[id] = Math.max(0, h.cooldowns[id] - 1);
   }
   s.round++;
-  planIntents(s);
+  planIntents(s, ev);
   return ev;
 }
 

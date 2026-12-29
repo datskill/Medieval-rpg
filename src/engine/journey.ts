@@ -1,5 +1,6 @@
 import { MONSTERS, RACES, CLASSES, MAX_LEVEL } from './data';
-import { FARM, ITEMS, NODES, regionAt, START, type ItemId, type Point, type RegionId, type Spawn } from './map';
+import { FARM, ITEMS, NODES, regionAt, START, type ItemId, type Point, type RegionId, type Spawn, type Zone } from './map';
+import { MINE_NODES } from './mine';
 import { createHero, createParty, heroMaxHp, levelUp } from './progression';
 import { isBase, starterGear } from './gear';
 import { heavyHands, newStall, randomGear, stow, type Stall } from './town';
@@ -39,6 +40,8 @@ export interface Journey {
   bag: Bag;
   chest: Bag;
   pos: Point;
+  /** Absent : le pays. */
+  zone?: Zone;
   /** Remis à zéro à chaque nuit. */
   trip: { meals: number; camped: boolean; regions: RegionId[]; defeated: string[]; gathered: string[]; fights: number };
   nights: number;
@@ -85,6 +88,8 @@ export function upgradeSave(j: Journey): Journey {
   j.gear ??= []; j.gearChest ??= []; j.remedies ??= {};
   if (j.story) {
     j.story.side ??= {};
+    // « fin » était la dernière étape de la version précédente.
+    if (j.story.stage === 'fin') { j.story.stage = 'passeur'; j.story.queue = []; }
     for (const h of j.party) if (!h.gear) h.gear = starterGear(h.classId);
   }
   j.stall ??= j.story && j.party[0].classId !== 'paysan' ? newStall(j, Math.random) : { gear: [], goods: {} };
@@ -178,7 +183,7 @@ export function eat(j: Journey): boolean {
 }
 
 export function campBlocker(j: Journey): string | null {
-  if (regionAt(j.pos.y) === 'bourg') return "L'auberge est tout près";
+  if (regionAt(j.pos.y, j.zone) === 'bourg') return "L'auberge est tout près";
   if (j.trip.camped) return 'Un seul bivouac par sortie';
   if (j.rations < mealCost(j)) return `Il faut ${mealCost(j)} rations`;
   return null;
@@ -251,7 +256,7 @@ export function moveItem(j: Journey, id: ItemId, to: 'coffre' | 'sac') {
 export const storeAll = (j: Journey) => (Object.keys(j.bag) as ItemId[]).forEach((id) => moveItem(j, id, 'coffre'));
 
 export function gather(j: Journey, nodeId: string, rng: () => number): { item: ItemId; n: number; silver: boolean } | null {
-  const node = NODES.find((x) => x.id === nodeId);
+  const node = [...NODES, ...MINE_NODES].find((x) => x.id === nodeId);
   if (!node || j.trip.gathered.includes(nodeId)) return null;
   j.trip.gathered.push(nodeId);
   const n = 1 + Math.floor(rng() * 3) + (node.item === 'fer' ? heavyHands(j) : 0);
@@ -268,15 +273,19 @@ export function gather(j: Journey, nodeId: string, rng: () => number): { item: I
 const GROUPS: Record<string, [hp: number, power: number]> = {
   loup: [2, 1.3], quintaine: [1, 1], 'loup,loup': [1.6, 1.15], routier: [2.5, 1.7], 'loup,loup,loup': [1.5, 1.15], noye: [2.8, 1.7], 'routier,loup': [1.75, 1.45],
   'routier,routier': [1.65, 1.5], 'noye,loup,loup': [1.5, 1.25], 'routier,noye': [1.7, 1.4], 'routier,loup,routier': [1.5, 1.3],
-  'noye,noye,routier': [1.6, 1.35],
+  'noye,noye,routier': [1.6, 1.35], 'noye,noye': [1.5, 0.72], 'arbaletrier,routier': [1.7, 1.45], 'routier,arbaletrier,loup': [1.5, 1.12],
+  'routier,chef,arbaletrier': [1.4, 1.0], 'routier,chef': [1.6, 1.12], drac: [2.0, 0.84],
 };
 /** Une petite équipe affronte des monstres moins robustes. */
 const PARTY_SCALE: Record<number, [hp: number, power: number]> = { 1: [0.34, 0.7], 2: [0.47, 0.95], 3: [0.74, 1.02], 4: [1, 1] };
 
-export function spawnFight(s: Spawn, partySize = 4): Fight {
+/** Dans l'histoire, l'équipe est équipée : les groupes de haut niveau montent plus vite. */
+export const GEARED = { from: 4, hp: 0.35, power: 0.68, xp: 0.18 };
+export function spawnFight(s: Spawn, partySize = 4, story = false): Fight {
   const base = GROUPS[s.monsters.join(',')];
   const scale = PARTY_SCALE[partySize];
-  const hp = base[0] * scale[0], power = base[1] * scale[1];
+  const over = story ? Math.max(0, s.level - GEARED.from) : 0;
+  const hp = base[0] * scale[0] * (1 + GEARED.hp * over), power = base[1] * scale[1] * (1 + GEARED.power * over);
   return { title: s.title, monsters: s.monsters, hp: hp * (1 + 0.13 * (s.level - 1)), power: power * (1 + 0.1 * (s.level - 1)) };
 }
 
@@ -285,6 +294,9 @@ const LOOT: Record<MonsterId, { items: [ItemId, number][]; coins: [number, numbe
   routier: { items: [['etoffe', 0.8], ['argent', 0.2]], coins: [3, 7], xp: 18 },
   quintaine: { items: [], coins: [0, 0], xp: 0 },
   noye: { items: [['vase', 0.5], ['perle', 0.35]], coins: [1, 3], xp: 20 },
+  arbaletrier: { items: [['etoffe', 0.6], ['fer', 0.3], ['argent', 0.2]], coins: [3, 7], xp: 18 },
+  chef: { items: [['argent', 1]], coins: [22, 30], xp: 40 },
+  drac: { items: [['larme', 1], ['perle', 1]], coins: [0, 0], xp: 60 },
 };
 
 export interface Reward { xp: number; coins: number; items: Bag; levels: number; gear: Gear[] }
@@ -310,16 +322,18 @@ export function winFight(j: Journey, spawn: Spawn, s: CombatState, rng: () => nu
   const r: Reward = { xp: 0, coins: 0, items: {}, levels: 0, gear: [] };
   for (const m of spawn.monsters) {
     const l = LOOT[m];
-    r.xp += Math.round(l.xp * (1 + 0.45 * (spawn.level - 1)));
+    r.xp += Math.round(l.xp * (1 + (j.story && spawn.level > GEARED.from ? GEARED.xp : 0.45) * (spawn.level - 1)));
     r.coins += l.coins[0] + Math.floor(rng() * (l.coins[1] - l.coins[0] + 1));
     for (const [id, chance] of l.items) if ((j.story || id !== 'argent') && rng() < chance + luck) r.items[id] = (r.items[id] ?? 0) + 1;
   }
+  // Une fois le drac vaincu, sa peine reste dans l'eau : les noyés en portent parfois une larme.
+  if (j.story && j.larmeSeen && spawn.monsters.includes('noye') && rng() < 0.12 + luck) r.items.larme = 1;
   if (r.items.peau) r.items.peau += heavyHands(j);
   // L'équipement n'existe que dans l'histoire. Les combats du récit en donnent toujours.
   if (j.story && j.party[0].classId !== 'paysan') {
     const told = spawn.id.startsWith('histoire-');
     if (told || rng() < 0.22 + luck) {
-      const g = randomGear(j, spawn.level >= 6 ? 3 : spawn.level >= 3 ? 2 : 1, rng, [0.32, 0.08], spawn.id === 'histoire-lames' ? 1 : 0);
+      const g = randomGear(j, spawn.level >= 6 ? 3 : spawn.level >= 3 ? 2 : 1, rng, [0.32, 0.08], /lames|chef|drac/.test(spawn.id) ? 1 : 0);
       stow(j, g);
       r.gear.push(g);
     }
@@ -344,6 +358,7 @@ export function loseFight(j: Journey, s?: CombatState): { lost: number; levels: 
   const lost = Math.floor(j.coins * RULES.defeatLoss);
   j.coins -= lost;
   j.pos = { ...START };
+  delete j.zone;
   return { lost, levels: sleepInStable(j) };
 }
 
