@@ -232,7 +232,7 @@ describe('quêtes d’introduction', () => {
     for (const trade of ['sergent', 'louvetier', 'herboriste', 'jongleur'] as const) {
       const j = start(trade);
       j.coins = 0;
-      expect(Q.sideOffers(j).length).toBe(3);
+      expect(Q.sideOffers(j).length).toBe(4);
       read(j, Q.shopTalk('forge', j)!);
       expect(Q.shopTalk('forge', j)).toBeNull();
       expect(Q.sideGoals(j, { x: 0, y: 0 })).toEqual([{ x: 34, y: 42 }]);
@@ -273,9 +273,33 @@ describe('quêtes d’introduction', () => {
     expect(j.remedies).toEqual({ baume: 2, antivenin: 1, reveil: 1 });
     expect(Q.activeSides(j)).toEqual([]);
   });
+  it('l’auberge : accueil, première nuit offerte, rations', () => {
+    const j = start('sergent');
+    j.coins = 0; j.fatigue = 40;
+    expect(Q.innTalk(j)).toBe('q-auberge-0');
+    expect(read(j, 'q-auberge-0')).toEqual({ type: 'auberge' });
+    expect(Q.innTalk(j)).toBeNull();
+    expect(Q.sideGoals(j, { x: 0, y: 0 })).toEqual([{ x: 24, y: 49 }]);
+    expect(J.sleepAtInn(j, 'potage', 'hypocras')).not.toBeNull();
+    expect(j.fatigue).toBe(0);
+    Q.shopEvent(j, 'nuit');
+    const rations = j.rations;
+    read(j, j.story!.queue[0]);
+    expect([j.rations - rations, j.story!.side.auberge]).toEqual([5, Q.DONE]);
+    // Pas d'accueil avant d'avoir un métier.
+    expect(Q.innTalk(J.newChapter('Test', 'nain', 'm'))).toBeNull();
+  });
+  it('sait où envoyer le joueur à chaque étape de chaque quête', () => {
+    for (const q of Q.SIDE) for (const step of Object.keys(q.steps)) {
+      const j = start('herboriste');
+      j.story!.side = { [q.shop]: Number(step) };
+      expect(Q.sideGoals(j, { x: 1, y: 1 }).length, `${q.name} ${step}`).toBe(1);
+      expect(Q.sideStep(j, q).length).toBeGreaterThan(5);
+    }
+  });
   it('n’avance pas si on fabrique sans avoir accepté la quête', () => {
     const j = start('sergent');
-    Q.shopEvent(j, 'fabrique'); Q.shopEvent(j, 'commerce'); Q.shopEvent(j, 'remede');
+    Q.shopEvent(j, 'fabrique'); Q.shopEvent(j, 'commerce'); Q.shopEvent(j, 'remede'); Q.shopEvent(j, 'nuit');
     expect(j.story!.queue).toEqual([]);
   });
 });

@@ -348,6 +348,12 @@ Tout personnage secondaire qui rend un service arrive par une courte quête, qui
 
 Une étoile bleue signale les quêtes secondaires, une étoile dorée l’histoire. Le journal les range dans deux onglets.
 
+La fatigue s’apprend en trois temps :
+
+- **Après le premier combat :** une fiche explique ce qui fatigue, ce que ça coûte et comment se reposer. Toucher la jauge la rouvre.
+- **À la première visite de l’auberge :** la patronne, Ermessinde, propose la quête « Une nuit au chaud ». Elle offre la nuit, puis cinq rations.
+- **À 50 de fatigue :** une alerte propose de se reposer. Chaque victoire rappelle aussi la fatigue de l’équipe.
+
 ## Donjons, mode infini et ascension
 
 Un seul générateur sert aux donjons et au mode infini : il assemble au hasard des salles dessinées à la main.

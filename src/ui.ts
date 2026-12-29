@@ -214,7 +214,7 @@ export const STORY_HELP = [
   "Touche ou clique l'endroit où aller. Au clavier : ZQSD ou les flèches.",
   "Pour parler, touche la personne, ou approche-toi et appuie sur Espace. Une étoile dorée signale qui voir et où aller.",
   "L'objectif est affiché en haut : touche-le pour ouvrir le journal.",
-  "Les blessures restent d'un combat à l'autre. Mange, bivouaque, ou dors à l'auberge pour valider tes niveaux.",
+  "Chaque combat fatigue, et les blessures restent. Mange, bivouaque, ou dors à l'auberge pour tout effacer et valider tes niveaux. Touche la jauge pour les détails.",
   'Les monstres te poursuivent si tu passes trop près, mais tu peux les semer.',
 ];
 

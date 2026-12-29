@@ -6,6 +6,7 @@ import {
 } from '../engine/journey';
 import { START } from '../engine/map';
 import { heroMaxHp } from '../engine/progression';
+import { shopEvent, stepOf } from '../engine/side';
 import { persistJourney, travel } from '../store';
 import { Button, C, frame, hpBar, modal, setupCamera, T, text, W } from '../ui';
 
@@ -43,6 +44,13 @@ export class InnMenu extends Phaser.Scene {
     put(this.add.image(290, 104, iconKey('ration')).setDisplaySize(48, 48));
     put(text(this, 322, 88, `${j.rations} rations`, 28, T.parchment, outline));
 
+    const told = j.story?.queue.includes('q-auberge-1');
+    if (stepOf(j, 'auberge') === 1) {
+      frame(g, 20, 236, W - 40, 88, 0x14282e, 0x6fb8f0, 4);
+      put(this.add.image(54, 280, 'indice-bleu').setScale(2.6));
+      put(text(this, 88, 280, told ? 'Bien reposé ! Appuie sur « Sortir » pour terminer la quête.'
+        : `Leçon : ta fatigue est à ${j.fatigue}. Appuie sur « Dormir » pour la remettre à zéro. Ermessinde t'a offert la nuit.`, 24, T.parchment, { wordWrap: { width: W - 134 }, lineSpacing: -5 }).setOrigin(0, 0.5));
+    }
     frame(g, 20, 336, W - 40, 236, C.panel, C.ink);
     j.party.forEach((h, i) => {
       const x = 104 + i * 170;
@@ -56,7 +64,7 @@ export class InnMenu extends Phaser.Scene {
 
     const points = j.party.reduce((n, h) => n + h.points, 0);
     const rows: [string, string, () => void, 'red' | 'parchment' | 'dark', string | undefined][] = [
-      ['Dormir', lv ? `Valide ${lv} niveau${lv > 1 ? 'x' : ''}, soigne et repose l'équipe` : "Soigne et repose l'équipe. Monstres et plantes reviennent.", () => this.openSleep(), lv || j.fatigue >= 50 ? 'red' : 'parchment', iconKey('berceuse')],
+      ['Dormir', lv ? `Valide ${lv} niveau${lv > 1 ? 'x' : ''}, soigne et repose l'équipe` : "Soigne et repose l'équipe. Monstres et plantes reviennent.", () => this.openSleep(), lv || j.fatigue >= 50 || (stepOf(j, 'auberge') === 1 && !told) ? 'red' : 'parchment', iconKey('berceuse')],
       ['Sorts', points ? `${points} point${points > 1 ? 's' : ''} de sort à dépenser` : 'Voir et redistribuer les points de sort', () => this.scene.start('camp', { journey: true }), points ? 'red' : 'parchment', iconKey('epieu')],
       ['Équipement et coffre', 'Le même coffre dans toutes les auberges', () => this.scene.start('equipe', { from: 'auberge', tab: 'coffre' }), 'parchment', iconKey('gilet')],
       ['Acheter 5 rations', `${5 * RULES.rationPrice} deniers`, () => { if (buyRations(j, 5)) { persistJourney(); this.draw(); } }, 'parchment', iconKey('ration')],
@@ -94,6 +102,7 @@ export class InnMenu extends Phaser.Scene {
   }
 
   private morning(levels: number) {
+    shopEvent(travel.journey!, 'nuit');
     persistJourney();
     this.open?.destroy();
     const j = travel.journey!;

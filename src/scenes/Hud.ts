@@ -63,6 +63,7 @@ export class Hud extends Phaser.Scene {
     g.fillStyle(0x1a1216).fillRect(16, 46, 236, 24).fillStyle(0x35565c).fillRect(20, 50, 228, 16);
     g.fillStyle(j.fatigue >= 75 ? C.red : j.fatigue >= 50 ? 0xc98a2b : C.lapis).fillRect(20, 50, Math.round(2.28 * j.fatigue), 16);
     g.fillStyle(C.parchment).fillRect(20 + 114, 48, 2, 20).fillRect(20 + 171, 48, 2, 20);
+    put(this.add.zone(0, 0, 262, 84).setOrigin(0).setInteractive({ useHandCursor: true })).on('pointerup', () => { if (!this.open) this.explainFatigue(false); });
     put(this.add.image(284, 42, iconKey('denier')).setDisplaySize(40, 40));
     put(text(this, 310, 26, String(j.coins), 28));
     put(this.add.image(386, 42, iconKey('ration')).setDisplaySize(44, 44));
@@ -118,6 +119,50 @@ export class Hud extends Phaser.Scene {
 
   /** Aide des déplacements, une seule fois, après l'introduction. */
   firstHelp() { if (!travelHelpSeen()) this.openHelp(); }
+
+  /** Explique la fatigue après le premier combat, puis à la première alerte. Renvoie vrai si une fenêtre s'ouvre. */
+  adviseFatigue(): boolean {
+    const j = travel.journey!;
+    const tips = (j.story!.tips ??= []);
+    if (this.open || this.talk) return false;
+    const tired = j.fatigue >= 50;
+    if (tired ? tips.includes('epuise') : tips.includes('fatigue') || !j.trip.fights) return false;
+    tips.push(tired ? 'epuise' : 'fatigue');
+    if (tired && !tips.includes('fatigue')) tips.push('fatigue');
+    persistJourney();
+    this.explainFatigue(tired);
+    return true;
+  }
+
+  /** Fiche de la fatigue, rouverte en touchant la jauge. */
+  private explainFatigue(tired: boolean) {
+    const j = travel.journey!;
+    const { box, top } = modal(this, 950, tired ? "L'équipe est épuisée" : 'La fatigue');
+    this.open = box;
+    const g = this.add.graphics();
+    box.add(g);
+    const one = j.party.length === 1 && !!j.story;
+    box.add(text(this, W / 2, top + 98, tired
+      ? 'Les PV maximum ont baissé. Continuer devient risqué : il est temps de te reposer.'
+      : `${one ? 'Tu es' : 'Ton équipe est'} à ${j.fatigue} sur 100. Trop haute, elle réduit les PV.`, 27, T.parchment, { align: 'center', wordWrap: { width: 590 } }).setOrigin(0.5, 0));
+    const gain = j.drink === 'cervoise' ? RULES.fatigueFight - 2 : RULES.fatigueFight;
+    const row = (y: number, a: string, b: string, col = T.parchment) => { box.add(text(this, 66, top + y, a, 26)); box.add(text(this, W - 66, top + y, b, 26, col).setOrigin(1, 0)); };
+    box.add(text(this, 66, top + 178, 'Ce qui fatigue', 27, T.gold));
+    row(214, 'Chaque combat', `+${gain}`, T.redLight);
+    row(246, 'Entrer dans une nouvelle région', `+${RULES.fatigueRegion}`, T.redLight);
+    row(278, 'Fuir', `+${RULES.fatigueFlee}`, T.redLight);
+    box.add(text(this, 66, top + 330, 'Ce que ça coûte', 27, T.gold));
+    row(366, 'À partir de 50', 'PV maximum -10 %', j.fatigue >= 50 && j.fatigue < 75 ? T.redLight : T.parchment);
+    row(398, 'À partir de 75', 'PV maximum -25 %', j.fatigue >= 75 && j.fatigue < 100 ? T.redLight : T.parchment);
+    row(430, 'À 100', 'PV maximum -40 %', j.fatigue >= 100 ? T.redLight : T.parchment);
+    box.add(text(this, 66, top + 482, 'Se reposer', 27, T.gold));
+    row(518, `Un repas (${RULES.mealsPerTrip} par sortie)`, `-${RULES.mealFatigue}`, T.green);
+    row(550, 'Un bivouac (1 par sortie)', `-${RULES.campFatigue}, pas sous ${RULES.campFloor}`, T.green);
+    row(582, "Une nuit à l'auberge", 'Remise à 0', T.green);
+    box.add(text(this, W / 2, top + 636, "Dormir à l'auberge soigne aussi tout le monde et valide les niveaux gagnés.", 25, T.dim, { align: 'center', wordWrap: { width: 580 } }).setOrigin(0.5, 0));
+    box.add(new Button(this, 60, top + 730, 600, 86, () => { this.close(); this.openRest(); }, 30).set({ title: 'Manger ou bivouaquer' }));
+    box.add(new Button(this, 210, top + 838, 300, 84, this.close, 30).set({ title: 'Compris', tone: 'red' }));
+  }
 
   private openHelp() {
     if (this.open) return;
@@ -263,7 +308,7 @@ export class Hud extends Phaser.Scene {
       frame(g, px - 82, y + 24, 164, 172, C.panel, C.ink, 5);
       const mate = j.party.find((h) => h.id === line.who);
       box.add(this.add.image(px, y + 110, mate ? heroKey(this, mate) : npcKey(this, line.who, j.party[0].race)).setScale(5.6).setFlipX(mine));
-      const name = mine ? j.party[0].name : line.who === 'mere' ? 'Ta mère' : line.who === 'consul' ? 'Le consul' : SHOPS.find((x) => x.id === line.who)?.name ?? MATES.find((m) => m.id === line.who)!.name;
+      const name = mine ? j.party[0].name : line.who === 'mere' ? 'Ta mère' : line.who === 'aubergiste' ? 'Ermessinde' : line.who === 'consul' ? 'Le consul' : SHOPS.find((x) => x.id === line.who)?.name ?? MATES.find((m) => m.id === line.who)!.name;
       box.add(text(this, px, y + 204, name, 26, T.ink).setOrigin(0.5, 0));
       box.add(text(this, mine ? 40 : 222, y + 30, line.text, 30, T.ink, { wordWrap: { width: W - 270 }, lineSpacing: -2 }));
     }

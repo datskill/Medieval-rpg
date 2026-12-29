@@ -11,7 +11,7 @@ const BODY: Record<RaceId, { top: number; head: number; body: number; legs: numb
   lutin: { top: 8, head: 7, body: 6, legs: 3, skin: ['#e8b48a', '#c08760'], hair: ['#c98a3f', '#e6b05c'] },
   fee: { top: 3, head: 6, body: 7, legs: 5, skin: ['#efd9cc', '#cbaea2'], hair: ['#b9c4d6', '#dfe6ee'] },
 };
-type Look = ClassId | 'notable' | 'mere' | 'forgeron' | 'marchand' | 'nonne';
+type Look = ClassId | 'notable' | 'mere' | 'forgeron' | 'marchand' | 'nonne' | 'aubergiste';
 
 export function heroRects(race: RaceId, gender: Gender, look: Look): R[] {
   const b = BODY[race];
@@ -23,7 +23,7 @@ export function heroRects(race: RaceId, gender: Gender, look: Look): R[] {
   const by = hy + headH, bh = foot - b.legs - by, bx = cx - Math.floor(b.body / 2);
   const [skin, shade] = b.skin;
   const [hair, hairL] = look === 'mere' ? ['#8d8a88', '#b5b2ae'] : b.hair;
-  const robe = look === 'herboriste' || look === 'notable' || look === 'mere' || look === 'nonne' || (f && look === 'paysan');
+  const robe = look === 'herboriste' || look === 'notable' || look === 'mere' || look === 'nonne' || look === 'aubergiste' || (f && look === 'paysan');
   const col: Record<Look, [main: string, light: string, trim: string, legs: string]> = {
     paysan: ['#8f7046', '#b08c5a', '#4f3a24', '#5f5140'],
     sergent: ['#2f5f94', '#4d82b8', '#e8c35a', '#5a626b'],
@@ -33,6 +33,7 @@ export function heroRects(race: RaceId, gender: Gender, look: Look): R[] {
     notable: ['#6a2f45', '#8d4660', '#e8c35a', '#3a2028'],
     forgeron: ['#7a3b2a', '#a05a40', '#3a2a22', '#4a3a34'],
     marchand: ['#3f6f52', '#5f9470', '#e8c35a', '#3a4a3f'],
+    aubergiste: ['#8f2f3a', '#b5505a', '#efe8dc', '#4a2028'],
     nonne: ['#2b2f3a', '#454b5c', '#e9e4d6', '#1f222a'],
     mere: ['#5f6f7a', '#7f909b', '#efe0b4', '#3f4a52'],
   };
@@ -57,6 +58,7 @@ export function heroRects(race: RaceId, gender: Gender, look: Look): R[] {
   else if (look === 'forgeron') { r(cx - 3, by + 2, 6, foot - by - 4, '#5c4634'); r(cx - 3, by + 2, 6, 1, '#7d624a'); }
   else if (look === 'marchand') { r(cx - 1, by, 2, bh, trim); r(bx, by + 2, b.body, 1, trim); }
   else if (look === 'nonne') { r(cx - 2, by, 4, 3, trim); r(cx, by + 3, 1, 3, '#e8c35a'); r(cx - 1, by + 4, 3, 1, '#e8c35a'); }
+  else if (look === 'aubergiste') { r(cx - 3, by + 2, 6, foot - by - 4, trim); r(cx - 3, by + 2, 6, 1, '#cfc7b5'); }
   else if (look === 'mere') { r(cx - 2, by + 2, 4, foot - by - 4, trim); }
   if (look !== 'jongleur' && look !== 'mere') r(bx, by + bh - 2, b.body, 1, trim);
 
@@ -117,6 +119,10 @@ export function heroRects(race: RaceId, gender: Gender, look: Look): R[] {
     case 'nonne':
       r(hx - 1, up(hy - 1), b.head + 2, 3, main); r(hx - 1, hy + 2, 1, 6, main); r(hx + b.head, hy + 2, 1, 6, main); r(hx, hy + 2, b.head, 1, trim); r(hx, hy + 2, 1, 5, trim); r(hx + b.head - 1, hy + 2, 1, 5, trim);
       break;
+    case 'aubergiste':
+      r(hx, up(hy - 1), b.head, 2, trim); r(hx + 1, up(hy - 2), b.head - 2, 1, trim);
+      r(rx - 1, hand - 3, 4, 4, '#c98a3f'); r(rx - 1, hand - 4, 4, 1, '#ffffff');
+      break;
     case 'mere':
       r(hx - 1, up(hy - 1), b.head + 2, 3, '#efe0b4'); r(hx - 1, hy + 2, 1, 4, '#efe0b4'); r(hx + b.head, hy + 2, 1, 4, '#efe0b4');
       break;
@@ -136,6 +142,7 @@ export function heroKey(scene: Phaser.Scene, h: Pick<Hero, 'id' | 'race' | 'gend
 }
 export function npcKey(scene: Phaser.Scene, id: string, heroRace: RaceId = 'humain'): string {
   if (id === 'mere') return ensure(scene, heroRace, 'f', 'mere');
+  if (id === 'aubergiste') return ensure(scene, 'humain', 'f', 'aubergiste');
   if (id === 'forge') return ensure(scene, 'humain', 'f', 'forgeron');
   if (id === 'marche') return ensure(scene, 'lutin', 'm', 'marchand');
   if (id === 'simples') return ensure(scene, 'humain', 'f', 'nonne');

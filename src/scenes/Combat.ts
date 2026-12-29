@@ -620,8 +620,10 @@ export class Combat extends Phaser.Scene {
       fightWon(this.storyId, j.story!);
     }
     persistJourney();
+    const tired = j.fatigue >= 100 ? " : l'équipe est à bout" : j.fatigue >= 50 ? ' : pense à te reposer' : '';
     const loot = itemLine(r.items);
     const lines = [`+${r.xp} expérience${r.coins ? `, +${r.coins} denier${r.coins > 1 ? 's' : ''}` : ''}`];
+    lines.push(`Fatigue ${j.fatigue} sur 100${tired}`);
     if (loot) lines.push(loot);
     for (const g of r.gear) lines.push(`${baseOf(g).name}, ${RARITY[g.rarity].toLowerCase()} (${gearText(g)})`);
     if (spawn.boss) lines.push(`La rivière se tait enfin, après ${j.nights} nuit${j.nights > 1 ? 's' : ''}. C'est la fin de ce prototype. Bravo !`);

@@ -7,6 +7,8 @@ const STAGES: Stage[] = ['panier', 'consul', 'metier', 'enquetes', 'synthese', '
 
 export type MateId = 'aubree' | 'gaucelm' | 'melisende' | 'peirol';
 export type ShopId = 'forge' | 'marche' | 'simples';
+/** Quêtes d'introduction : les commerces, et l'auberge. */
+export type SideId = ShopId | 'auberge';
 export type NpcId = MateId | 'mere' | 'consul' | ShopId;
 export const SHOPS: { id: ShopId; name: string; pos: Point }[] = [
   { id: 'forge', name: 'Bérengère', pos: { x: 11, y: 48 } },
@@ -24,8 +26,10 @@ export interface Story {
   /** Dialogues à jouer dès le retour sur la carte. Sauvegardés, donc jamais perdus. */
   queue: DialogueId[];
   /** Avancement des quêtes d'introduction, voir side.ts. */
-  side: Partial<Record<ShopId, number>>;
-  lastSide?: ShopId;
+  side: Partial<Record<SideId, number>>;
+  lastSide?: SideId;
+  /** Explications déjà données : fatigue, puis épuisement. */
+  tips?: ('fatigue' | 'epuise')[];
 }
 export const newStory = (): Story => ({
   stage: 'panier', cases: { aubree: 'attente', gaucelm: 'attente', melisende: 'attente', peirol: 'attente' }, queue: ['intro'], side: {},
@@ -131,9 +135,9 @@ export function storyFight(id: FightId, c: Cast): Spawn {
 
 // ---------- Dialogues ----------
 
-export type Speaker = 'heros' | 'recit' | NpcId;
+export type Speaker = 'heros' | 'recit' | 'aubergiste' | NpcId;
 export type DialogueId =
-  | `ferme-${ShopId}` | 'q-forge-0' | 'q-forge-1' | 'q-forge-2' | 'q-forge-3' | 'q-marche-0' | 'q-marche-1' | 'q-marche-2' | 'q-marche-3' | 'q-simples-0' | 'q-simples-1' | 'q-simples-2'
+  | `ferme-${ShopId}` | 'q-forge-0' | 'q-forge-1' | 'q-forge-2' | 'q-forge-3' | 'q-marche-0' | 'q-marche-1' | 'q-marche-2' | 'q-marche-3' | 'q-simples-0' | 'q-simples-1' | 'q-simples-2' | 'q-auberge-0' | 'q-auberge-1'
   | 'intro' | 'mere' | 'lieu-panier' | 'fin-panier' | 'consul-attente' | 'consul' | 'metier-choisi' | 'synthese-appel' | 'synthese' | 'lieu-lames' | 'fin-lames'
   | `metier-${MateId}` | `cas-${MateId}` | `lieu-${MateId}` | `fin-${MateId}` | `occupe-${MateId}` | `reste-${MateId}` | `avant-${MateId}`;
 
@@ -274,6 +278,19 @@ export function dialogue(id: DialogueId, c: Cast): Beat[] {
     case 'q-simples-2': return [
       L('simples', "Trois remèdes par combat, pas davantage. Et qui soigne ne frappe pas : choisis ton moment."),
       L('simples', "Prends aussi un antivenin et des sels forts, pour les mauvais jours. Que Dieu te garde."),
+    ];
+    case 'q-auberge-0': return [
+      L('aubergiste', "Entre donc ! Ermessinde, patronne. Tu as les jambes qui tremblent et du sang sur la manche."),
+      ask(
+        ["Ce n'est rien.", L('aubergiste', "C'est ce que disent tous ceux qu'on me ramène sur une planche.")],
+        ["J'ai connu des jours meilleurs.", L('aubergiste', "Et tu en connaîtras d'autres, si tu dors.")],
+      ),
+      L('aubergiste', "Chaque combat fatigue, chaque longue marche aussi. Quand on est épuisé, on encaisse moins bien, et on finit par tomber."),
+      L('aubergiste', "Manger et bivouaquer aident à tenir. Mais seul un vrai lit remet d'aplomb. La première nuit, c'est pour moi."),
+    ];
+    case 'q-auberge-1': return [
+      L('aubergiste', "Voilà une meilleure mine ! Dormir soigne tout, efface la fatigue et fixe ce que tu as appris."),
+      L('aubergiste', "Regarde ta fatigue avant de t'éloigner. Et prends ces rations : sur la route, un repas vaut mieux qu'un regret."),
     ];
     case 'ferme-forge': return [L('forge', "Reviens quand tu auras un métier. Je ne forge pas pour une fourche.")];
     case 'ferme-marche': return [L('marche', "Tu n'as pas la tête de quelqu'un qui achète. Plus tard, peut-être ?")];
@@ -421,7 +438,7 @@ export function talk(npc: NpcId, c: Cast): DialogueId {
 }
 
 /** Conséquence d'un dialogue terminé, pour l'interface. */
-export type Outcome = { type: 'combat'; fight: FightId } | { type: 'metier'; trade: ClassId } | { type: 'rejoint'; mate: MateId } | { type: 'commerce'; shop: ShopId } | null;
+export type Outcome = { type: 'combat'; fight: FightId } | { type: 'metier'; trade: ClassId } | { type: 'rejoint'; mate: MateId } | { type: 'commerce'; shop: ShopId } | { type: 'auberge' } | null;
 
 /** Applique la fin d'un dialogue à l'histoire. */
 export function finish(id: DialogueId, story: Story): Outcome {

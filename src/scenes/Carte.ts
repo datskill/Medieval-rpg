@@ -3,7 +3,7 @@ import { heroKey, npcKey } from '../heroart';
 import { iconKey } from '../icons';
 import { castOf } from '../engine/cast';
 import { enterRegion, gather, recruit } from '../engine/journey';
-import { finishSide, motherTalk, shopTalk, sideGoals, sideOffers } from '../engine/side';
+import { finishSide, innTalk, motherTalk, shopTalk, sideGoals, sideOffers } from '../engine/side';
 import { bridgeClosed, dialogue, finish, goals, npcs, places, storySpawns, talk, type DialogueId, type ShopId, type Npc, type Place } from '../engine/story';
 import type { ClassId } from '../engine/types';
 import { BRIDGE_ROW, BUILDINGS, INN_DOOR, ITEMS, MAP_H, MAP_W, NODES, REGIONS, regionAt, SPAWNS, walkable, type Point, type RegionId, type WorldMap } from '../engine/map';
@@ -161,6 +161,7 @@ export class Carte extends Phaser.Scene {
       mark.setVisible(isGoal(npc.pos) || same(side, npc.pos));
       this.people.push({ npc, mark });
     }
+    if (same(side, INN_DOOR)) keep(bob(this.add.image((INN_DOOR.x + 1) * CELL, at(INN_DOOR.y) - 130, 'indice-bleu').setScale(3).setDepth(1e5)));
     for (const place of places(c)) {
       const key = place.id === 'panier' ? 'panier' : 'indice';
       const img = keep(bob(this.add.image(at(place.pos.x), at(place.pos.y), key).setScale(3.4).setDepth(at(place.pos.y))));
@@ -223,6 +224,7 @@ export class Carte extends Phaser.Scene {
       if (out?.type === 'rejoint') recruit(j, out.mate);
       persistJourney();
       if (out?.type === 'combat') { this.leave('combat', { mode: 'histoire', fight: out.fight }, true); return; }
+      if (out?.type === 'auberge') { this.leave('auberge-menu', {}); return; }
       if (out?.type === 'commerce') { this.visit('commerce', { shop: out.shop }); return; }
       if (out?.type === 'metier') { this.hud.openTrade(out.trade, () => { this.save(); this.scene.restart({}); }); return; }
       if (out?.type === 'rejoint') {
@@ -244,6 +246,7 @@ export class Carte extends Phaser.Scene {
     const j = travel.journey!;
     if (!j.story || this.hud.blocked) return false;
     if (j.story.queue.length) { this.world.hero.path = []; this.say(j.story.queue[0]); return true; }
+    if (this.hud.adviseFatigue()) { this.world.hero.path = []; return true; }
     const h = this.world.hero;
     if (this.hushed && Math.hypot(h.x - this.hushed.x, h.y - this.hushed.y) > 2.5) this.hushed = null;
     if (!this.hushed) {
@@ -307,7 +310,13 @@ export class Carte extends Phaser.Scene {
       }
       for (const e of this.world.update(dt)) {
         if (e.type === 'combat') { this.leave('combat', { mode: 'voyage', spawnId: e.spawn.id }, true); return; }
-        if (e.type === 'auberge') { this.leave('auberge-menu', {}); return; }
+        if (e.type === 'auberge') {
+          const hello = innTalk(travel.journey!);
+          if (!hello) { this.leave('auberge-menu', {}); return; }
+          this.marker.setVisible(false);
+          this.say(hello);
+          return;
+        }
         if (e.type === 'recolte') this.collect(e.nodeId);
       }
       this.tellStory();
