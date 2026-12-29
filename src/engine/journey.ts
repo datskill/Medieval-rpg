@@ -49,6 +49,8 @@ export interface Journey {
   remedies: Partial<Record<RemedyId, number>>;
   /** Étal du marché, renouvelé chaque nuit. */
   stall: Stall;
+  /** Une larme de drac a déjà été trouvée : la forge peut faire du rare. */
+  larmeSeen?: boolean;
   /** Absent en exploration libre. */
   story?: Story;
 }
@@ -82,7 +84,7 @@ export function outfit(j: Journey) {
 export function upgradeSave(j: Journey): Journey {
   j.gear ??= []; j.gearChest ??= []; j.remedies ??= {};
   if (j.story) {
-    j.story.met ??= [];
+    j.story.side ??= {};
     for (const h of j.party) if (!h.gear) h.gear = starterGear(h.classId);
   }
   j.stall ??= j.story && j.party[0].classId !== 'paysan' ? newStall(j, Math.random) : { gear: [], goods: {} };
@@ -228,6 +230,7 @@ export const bagSlotsUsed = (bag: Bag) => Object.values(bag).reduce((n, q) => n 
 
 /** Ajoute au sac ; ce qui dépasse part au coffre. */
 export function addItem(j: Journey, id: ItemId, n: number) {
+  if (id === 'larme' && n > 0) j.larmeSeen = true;
   for (let i = 0; i < n; i++) {
     const next = { ...j.bag, [id]: (j.bag[id] ?? 0) + 1 };
     if (bagSlotsUsed(next) + j.gear.length <= RULES.bagSlots) j.bag = next;
@@ -247,13 +250,16 @@ export function moveItem(j: Journey, id: ItemId, to: 'coffre' | 'sac') {
 }
 export const storeAll = (j: Journey) => (Object.keys(j.bag) as ItemId[]).forEach((id) => moveItem(j, id, 'coffre'));
 
-export function gather(j: Journey, nodeId: string, rng: () => number): { item: ItemId; n: number } | null {
+export function gather(j: Journey, nodeId: string, rng: () => number): { item: ItemId; n: number; silver: boolean } | null {
   const node = NODES.find((x) => x.id === nodeId);
   if (!node || j.trip.gathered.includes(nodeId)) return null;
   j.trip.gathered.push(nodeId);
   const n = 1 + Math.floor(rng() * 3) + (node.item === 'fer' ? heavyHands(j) : 0);
   addItem(j, node.item, n);
-  return { item: node.item, n };
+  // Le pays cache une vieille mine d'argent : il en reste dans la roche.
+  const silver = !!j.story && node.item === 'fer' && rng() < 0.2;
+  if (silver) addItem(j, 'argent', 1);
+  return { item: node.item, n, silver };
 }
 
 // ---------- Combats ----------
@@ -276,7 +282,7 @@ export function spawnFight(s: Spawn, partySize = 4): Fight {
 
 const LOOT: Record<MonsterId, { items: [ItemId, number][]; coins: [number, number]; xp: number }> = {
   loup: { items: [['peau', 0.6], ['croc', 0.4]], coins: [0, 1], xp: 9 },
-  routier: { items: [['etoffe', 0.8]], coins: [3, 7], xp: 18 },
+  routier: { items: [['etoffe', 0.8], ['argent', 0.2]], coins: [3, 7], xp: 18 },
   quintaine: { items: [], coins: [0, 0], xp: 0 },
   noye: { items: [['vase', 0.5], ['perle', 0.35]], coins: [1, 3], xp: 20 },
 };
@@ -306,7 +312,7 @@ export function winFight(j: Journey, spawn: Spawn, s: CombatState, rng: () => nu
     const l = LOOT[m];
     r.xp += Math.round(l.xp * (1 + 0.45 * (spawn.level - 1)));
     r.coins += l.coins[0] + Math.floor(rng() * (l.coins[1] - l.coins[0] + 1));
-    for (const [id, chance] of l.items) if (rng() < chance + luck) r.items[id] = (r.items[id] ?? 0) + 1;
+    for (const [id, chance] of l.items) if ((j.story || id !== 'argent') && rng() < chance + luck) r.items[id] = (r.items[id] ?? 0) + 1;
   }
   if (r.items.peau) r.items.peau += heavyHands(j);
   // L'équipement n'existe que dans l'histoire. Les combats du récit en donnent toujours.

@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { act, canUse, createCombat, endRound, MAX_REMEDIES, seeded } from '../src/engine/combat';
 import { BASES, baseOf, BONUS_IDS, canWear, gearValue, makeGear, PRICE, REMEDY_IDS, starterGear } from '../src/engine/gear';
 import * as J from '../src/engine/journey';
+import { castOf } from '../src/engine/cast';
 import { SPAWNS } from '../src/engine/map';
+import * as Q from '../src/engine/side';
+import * as S from '../src/engine/story';
 import { createParty, heroMaxHp, heroStats, learnTrade } from '../src/engine/progression';
 import * as T from '../src/engine/town';
 import type { RaceId, Rarity } from '../src/engine/types';
@@ -12,6 +15,7 @@ function rich(level = 6): J.Journey {
   const j = J.newJourney(createParty());
   j.party.forEach((h) => { h.level = level; h.gear = starterGear(h.classId); });
   j.coins = 9999;
+  j.larmeSeen = true;
   for (const m of Object.keys(PRICE) as (keyof typeof PRICE)[]) { j.bag[m] = 40; j.chest[m] = 40; }
   return j;
 }
@@ -178,13 +182,100 @@ describe('ancienne partie', () => {
     J.recruit(j, 'aubree');
     const old = JSON.parse(JSON.stringify(j));
     for (const k of ['gear', 'gearChest', 'remedies', 'stall']) delete old[k];
-    delete old.story.met;
+    delete old.story.side;
     old.party.forEach((h: { gear?: unknown }) => delete h.gear);
     expect(J.isValidJourney(old)).toBe(true);
     const back = J.upgradeSave(old);
     expect(back.party.every((h) => h.gear!.arme && h.gear!.tenue)).toBe(true);
     expect(back.stall.gear.length).toBe(4);
-    expect(back.story!.met).toEqual([]);
+    expect(back.story!.side).toEqual({});
     expect(J.isValidJourney(JSON.parse(JSON.stringify(back)))).toBe(true);
+  });
+});
+
+describe('raretés', () => {
+  it('demande un matériau unique par rareté, et refuse le rare avant la première larme', () => {
+    const j = rich();
+    const b = BASES.find((x) => x.id === 'masse2')!;
+    expect(T.craftQuote(b, 0).cost.argent).toBeUndefined();
+    expect(T.craftQuote(b, 1).cost).toMatchObject({ argent: 1 });
+    expect(T.craftQuote(b, 2).cost).toMatchObject({ argent: 1, larme: 1 });
+    j.larmeSeen = false;
+    expect(T.craft(j, 'masse2', 2, ['pv', 'force'], () => 0.99)).toBeNull();
+    // Le coup de chance du nain ne contourne pas la règle.
+    expect(T.craft(j, 'masse2', 1, ['pv'], () => 0)).toMatchObject({ lucky: 'economie', gear: { rarity: 1 } });
+    j.bag.argent = 0; j.chest.argent = 0;
+    expect(T.craft(j, 'masse2', 1, ['pv'], () => 0.99)).toBeNull();
+    J.addItem(j, 'larme', 1);
+    expect(T.rareKnown(j)).toBe(true);
+  });
+  it('ne trouve ni ne vend de rare avant le niveau 3', () => {
+    const j = rich(1);
+    for (let k = 0; k < 300; k++) expect(T.randomGear(j, 1, seeded(k), [0.35, 0.5]).rarity).toBeLessThan(2);
+    expect(T.sellMaterial(j, 'argent')).toBe(false);
+  });
+});
+
+describe('quêtes d’introduction', () => {
+  const start = (trade: 'sergent' | 'louvetier' | 'herboriste' | 'jongleur') => {
+    const j = J.newChapter('Test', 'humain', 'f');
+    learnTrade(j.party[0], trade); J.outfit(j);
+    j.story!.stage = 'enquetes'; j.story!.queue = [];
+    return j;
+  };
+  const read = (j: J.Journey, id: S.DialogueId) => {
+    for (const x of S.dialogue(id, castOf(j)).flatMap((x) => (S.isChoice(x) ? x.options.flatMap((o) => o.reply) : [x]))) expect(x.text.length, x.text).toBeLessThanOrEqual(150);
+    return S.finish(id, j.story!) ?? Q.finishSide(id, j);
+  };
+
+  it('la forge : du minerai à la première pièce peu commune, pour chaque métier', () => {
+    for (const trade of ['sergent', 'louvetier', 'herboriste', 'jongleur'] as const) {
+      const j = start(trade);
+      j.coins = 0;
+      expect(Q.sideOffers(j).length).toBe(3);
+      read(j, Q.shopTalk('forge', j)!);
+      expect(Q.shopTalk('forge', j)).toBeNull();
+      expect(Q.sideGoals(j, { x: 0, y: 0 })).toEqual([{ x: 34, y: 42 }]);
+      J.addItem(j, 'fer', 1);
+      expect(read(j, Q.shopTalk('forge', j)!)).toEqual({ type: 'commerce', shop: 'forge' });
+      const base = Q.lessonBase(j);
+      const made = T.craft(j, base, 0, [], () => 0.99);
+      expect(made, trade).not.toBeNull();
+      Q.shopEvent(j, 'fabrique');
+      expect(j.story!.queue).toEqual(['q-forge-2']);
+      read(j, 'q-forge-2');
+      expect(T.upgrade(j, made!.gear.uid, 'pv')).toBe(true);
+      Q.shopEvent(j, 'peuCommun');
+      read(j, j.story!.queue[0]);
+      expect([j.story!.side.forge, j.story!.queue.length]).toEqual([Q.DONE, 0]);
+    }
+  });
+  it('le marché : livraison, retour, échange', () => {
+    const j = start('sergent');
+    read(j, Q.shopTalk('marche', j)!);
+    expect(Q.motherTalk(j)).toBe('q-marche-1');
+    read(j, 'q-marche-1');
+    expect(Q.motherTalk(j)).toBeNull();
+    read(j, Q.shopTalk('marche', j)!);
+    T.sellMaterial(j, 'peau'); Q.shopEvent(j, 'commerce');
+    const coins = j.coins;
+    read(j, j.story!.queue[0]);
+    expect([j.coins - coins, j.story!.side.marche]).toEqual([12, Q.DONE]);
+  });
+  it('le jardin : deux sauges et un baume', () => {
+    const j = start('louvetier');
+    read(j, Q.shopTalk('simples', j)!);
+    J.addItem(j, 'sauge', 2);
+    read(j, Q.shopTalk('simples', j)!);
+    expect(T.brew(j, 'baume', () => 0.99)).toBe(2);
+    Q.shopEvent(j, 'remede');
+    read(j, j.story!.queue[0]);
+    expect(j.remedies).toEqual({ baume: 2, antivenin: 1, reveil: 1 });
+    expect(Q.activeSides(j)).toEqual([]);
+  });
+  it('n’avance pas si on fabrique sans avoir accepté la quête', () => {
+    const j = start('sergent');
+    Q.shopEvent(j, 'fabrique'); Q.shopEvent(j, 'commerce'); Q.shopEvent(j, 'remede');
+    expect(j.story!.queue).toEqual([]);
   });
 });

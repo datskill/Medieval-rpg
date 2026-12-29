@@ -12,6 +12,7 @@ import { affinity, heroMaxHp, learnTrade } from '../engine/progression';
 import { markTravelHelpSeen, persistJourney, travel, travelHelpSeen } from '../store';
 import { Button, C, frame, H, helpModal, hpBar, modal, RES, STORY_HELP, T, text, TRAVEL_HELP, W } from '../ui';
 
+import { activeSides, DONE, SIDE, sideStep, stepOf } from '../engine/side';
 import type { Carte } from './Carte';
 
 /** Interface posée sur la carte : état de l'équipe, sac, repos. */
@@ -83,6 +84,13 @@ export class Hud extends Phaser.Scene {
       put(text(this, 66, 104, objective(castOf(j)), 24, T.parchment));
       put(text(this, W - 28, 104, 'Journal', 24, T.gold).setOrigin(1, 0));
       put(this.add.zone(12, 92, W - 24, 56).setOrigin(0).setInteractive({ useHandCursor: true })).on('pointerup', () => this.openJournal());
+      const extra = activeSides(j)[0];
+      if (extra) {
+        frame(g, 12, 152, W - 24, 46, 0x0b171b, C.line);
+        put(this.add.image(40, 175, 'indice-bleu').setScale(1.9));
+        put(text(this, 66, 161, sideStep(j, extra), 22, T.dim));
+        put(this.add.zone(12, 152, W - 24, 46).setOrigin(0).setInteractive({ useHandCursor: true })).on('pointerup', () => this.openJournal('secondaire'));
+      }
     }
     if (pendingLevels(j)) {
       const t = put(text(this, W / 2, 1090, `Niveau ${levelFor(j.xp)} à valider à l'auberge`, 25, T.gold, { stroke: '#1a1216', strokeThickness: 8 }));
@@ -92,7 +100,7 @@ export class Hud extends Phaser.Scene {
 
   announce(title: string, sub: string) {
     this.banner?.destroy();
-    const box = this.add.container(0, travel.journey?.story ? 60 : 0);
+    const box = this.add.container(0, travel.journey?.story ? (activeSides(travel.journey).length ? 108 : 60) : 0);
     box.add([
       text(this, W / 2, 138, title, 44, T.parchment, { stroke: '#1a1216', strokeThickness: 10 }).setOrigin(0.5),
       text(this, W / 2, 182, sub, 27, T.gold, { stroke: '#1a1216', strokeThickness: 8 }).setOrigin(0.5),
@@ -142,24 +150,25 @@ export class Hud extends Phaser.Scene {
   // ---------- Objectifs ----------
 
   /** Flèches vers les points hors de l'écran, en coordonnées d'interface. */
-  arrows(points: { x: number; y: number }[]) {
+  arrows(points: { x: number; y: number }[], side: { x: number; y: number }[] = []) {
     const g = this.guides;
     if (!g) return;
     g.clear();
     if (this.open) return;
-    const top = 190, bottom = 1070, side = 34;
-    for (const p of points) {
+    const top = 230, bottom = 1070, edge = 34;
+    for (const p of [...side, ...points]) {
+      const blue = side.includes(p);
       if (p.x > 0 && p.x < W && p.y > 150 && p.y < 1112) continue;
-      const cx = W / 2, cy = 610, a = Math.atan2(p.y - cy, p.x - cx);
-      const k = Math.min((W / 2 - side) / Math.abs(Math.cos(a) || 1e-6), (bottom - top) / 2 / Math.abs(Math.sin(a) || 1e-6));
+      const cx = W / 2, cy = 650, a = Math.atan2(p.y - cy, p.x - cx);
+      const k = Math.min((W / 2 - edge) / Math.abs(Math.cos(a) || 1e-6), (bottom - top) / 2 / Math.abs(Math.sin(a) || 1e-6));
       const x = cx + Math.cos(a) * k, y = cy + Math.sin(a) * k;
       const tri = (r: number, col: number) => g.fillStyle(col).fillTriangle(
         x + Math.cos(a) * r, y + Math.sin(a) * r, x + Math.cos(a + 2.4) * r, y + Math.sin(a + 2.4) * r, x + Math.cos(a - 2.4) * r, y + Math.sin(a - 2.4) * r);
-      tri(30, C.ink); tri(21, C.gold);
+      tri(blue ? 26 : 30, C.ink); tri(blue ? 17 : 21, blue ? 0x6fb8f0 : C.gold);
     }
   }
 
-  private openJournal() {
+  private openJournal(tab: 'principale' | 'secondaire' = 'principale') {
     if (this.open) return;
     const j = travel.journey!;
     const c = castOf(j);
@@ -173,12 +182,22 @@ export class Hud extends Phaser.Scene {
       if (s !== 'attente') lines.push([`${m.caseName} (${m.name})`, s === 'faite' ? m.clue : `${m.task}.`, s === 'faite' ? T.green : T.gold]);
     }
     if (st.stage === 'lames' || st.stage === 'fin') lines.push(['La mine', st.stage === 'fin' ? "L'entrée est sous les rochers, passé le pont." : 'Les gardes du sentier savent où elle est.', st.stage === 'fin' ? T.green : T.gold]);
-    const h = 330 + lines.length * 104;
+    if (tab === 'secondaire') {
+      lines.length = 0;
+      for (const q of SIDE) {
+        const step = stepOf(j, q.shop);
+        if (step !== undefined) lines.push([q.name, step >= DONE ? q.done : `${q.steps[step]}.`, step >= DONE ? T.green : '#8cc4ff']);
+      }
+    }
+    const h = 400 + Math.max(1, lines.length) * 104;
     const { box, top } = modal(this, h, 'Journal');
-    box.add(text(this, W / 2, top + 92, `${objective(c)}${st.stage === 'enquetes' ? `\nIndices : ${casesDone(st)} sur 3` : ''}`, 27, T.parchment, { align: 'center', wordWrap: { width: W - 130 } }).setOrigin(0.5, 0));
+    (['principale', 'secondaire'] as const).forEach((id, i) => box.add(new Button(this, 60 + i * 304, top + 92, 296, 66, () => { this.open?.destroy(); this.open = null; this.openJournal(id); }, 27)
+      .set({ title: id === 'principale' ? 'Histoire' : 'Secondaires', selected: id === tab, tone: id === tab ? 'parchment' : 'dark' })));
+    box.add(text(this, W / 2, top + 176, tab === 'secondaire' ? (lines.length ? 'Facultatives, mais utiles' : 'Une étoile bleue signale une quête secondaire.')
+      : `${objective(c)}${st.stage === 'enquetes' ? `\nIndices : ${casesDone(st)} sur 3` : ''}`, 25, T.parchment, { align: 'center', wordWrap: { width: W - 130 }, lineSpacing: -4 }).setOrigin(0.5, 0));
     lines.forEach(([title, body, col], i) => {
-      box.add(text(this, 64, top + 176 + i * 104, title, 28, col));
-      box.add(text(this, 64, top + 208 + i * 104, body, 24, T.parchment, { wordWrap: { width: W - 128 }, lineSpacing: -4 }));
+      box.add(text(this, 64, top + 246 + i * 104, title, 28, col));
+      box.add(text(this, 64, top + 278 + i * 104, body, 24, T.parchment, { wordWrap: { width: W - 128 }, lineSpacing: -4 }));
     });
     box.add(new Button(this, 230, top + h - 110, 260, 80, this.close, 28).set({ title: 'Fermer', tone: 'red' }));
     this.open = box;

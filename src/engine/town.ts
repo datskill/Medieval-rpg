@@ -1,5 +1,5 @@
 import {
-  baseOf, BASES, BATCH, canWear, gearTotals, gearValue, makeGear, PRICE, REMEDIES, REMEDY_IDS, rollBonuses, TIER_LEVEL, usefulBonuses, type Cost, type GearBase, type Material,
+  baseOf, BASES, BATCH, canWear, gearTotals, gearValue, makeGear, PRICE, REMEDIES, REMEDY_IDS, rollBonuses, TIER_LEVEL, UNIQUE, usefulBonuses, type Cost, type GearBase, type Material,
 } from './gear';
 import { bagSlotsUsed, RULES, type Journey } from './journey';
 import { heroMaxHp, heroPower, heroStats } from './progression';
@@ -70,12 +70,14 @@ export function moveGear(j: Journey, uid: string, to: 'coffre' | 'sac') {
 
 /** Un objet trouvé ou vendu : utile à quelqu'un de l'équipe, bonus au hasard. */
 export function randomGear(j: Journey, tier: 1 | 2 | 3, rng: () => number, odds: [uncommon: number, rare: number], floor: Rarity = 0): Gear {
+  // Pas d'objet rare en début de partie, même par chance.
+  const rare = j.party[0].level < 3 ? 0 : odds[1];
   const pool = BASES.filter((b) => b.tier === Math.min(tier, b.slot === 'accessoire' ? 2 : 3) && j.party.some((h) => canWear(h, b)));
   const base = pool[Math.floor(rng() * pool.length)];
   const fans = j.party.filter((h) => canWear(h, base));
   const owner = fans[Math.floor(rng() * fans.length)];
   const r = rng();
-  const rarity = Math.max(floor, r < odds[1] ? 2 : r < odds[0] + odds[1] ? 1 : 0) as Rarity;
+  const rarity = Math.max(floor, r < rare ? 2 : r < odds[0] + rare ? 1 : 0) as Rarity;
   return makeGear(base.id, rarity, rollBonuses(rarity, rng, [], usefulBonuses(owner.classId)));
 }
 
@@ -105,12 +107,18 @@ export function bestFor(j: Journey, g: Gear): { hero: Hero; delta: Delta } | nul
 
 // ---------- Forge ----------
 
+/** Le rare reste hors de portée tant que personne n'a vu de larme de drac. */
+export const rareKnown = (j: Journey) => !!j.larmeSeen;
+export const topRarity = (j: Journey): Rarity => (rareKnown(j) ? 2 : 1);
+
 const scaled = (cost: Cost, k: number): Cost => Object.fromEntries(Object.entries(cost).map(([m, n]) => [m, m === 'perle' ? n : n * k]));
 export interface Quote { cost: Cost; coins: number }
-/** Prix pour fabriquer à une rareté donnée : matériaux doublés puis triplés. */
-export const craftQuote = (b: GearBase, rarity: Rarity): Quote => ({ cost: scaled(b.cost, rarity + 1), coins: [2, 4, 8][b.tier - 1] * (rarity + 1) });
-/** Prix pour monter d'une rareté : la différence, soit une fabrication commune. */
-export const upgradeQuote = (g: Gear): Quote => ({ cost: scaled(Object.fromEntries(Object.entries(baseOf(g).cost).filter(([m]) => m !== 'perle')), 1), coins: [2, 4, 8][baseOf(g).tier - 1] });
+/** Peu commun : un éclat d'argent. Rare : une larme de drac en plus. */
+const keys = (rarity: Rarity): Cost => ({ ...(rarity >= 1 && { argent: 1 }), ...(rarity >= 2 && { larme: 1 }) });
+/** Prix pour fabriquer à une rareté donnée : plus de matière, et surtout les matériaux uniques. */
+export const craftQuote = (b: GearBase, rarity: Rarity): Quote => ({ cost: { ...scaled(b.cost, rarity + 1), ...keys(rarity) }, coins: [2, 4, 8][b.tier - 1] * (rarity + 1) });
+/** Prix pour monter d'une rareté : une fabrication commune et le matériau unique. */
+export const upgradeQuote = (g: Gear): Quote => ({ cost: { ...scaled(Object.fromEntries(Object.entries(baseOf(g).cost).filter(([m]) => m !== 'perle')), 1), ...(g.rarity === 0 ? { argent: 1 } : { larme: 1 }) }, coins: [2, 4, 8][baseOf(g).tier - 1] });
 
 export interface Crafted { gear: Gear; lucky: 'rarete' | 'economie' | null }
 export const levelFits = (j: Journey, b: GearBase) => j.party[0].level >= TIER_LEVEL[b.tier];
@@ -119,14 +127,14 @@ const validPicks = (picks: BonusId[], n: number) => picks.length === n && new Se
 export function craft(j: Journey, baseId: string, rarity: Rarity, picks: BonusId[], rng: () => number, pool?: BonusId[]): Crafted | null {
   const b = BASES.find((x) => x.id === baseId)!;
   const q = craftQuote(b, rarity);
-  if (!levelFits(j, b) || !validPicks(picks, rarity) || !canPay(j, q.cost, q.coins)) return null;
+  if (rarity > topRarity(j) || !levelFits(j, b) || !validPicks(picks, rarity) || !canPay(j, q.cost, q.coins)) return null;
   pay(j, q.cost, q.coins);
   let lucky: Crafted['lucky'] = null;
   let bonuses = picks;
   if (rng() < upgradeChance(j, b)) {
-    if (rarity < 2) { lucky = 'rarete'; bonuses = rollBonuses(rarity + 1, rng, picks, pool); }
+    if (rarity < topRarity(j)) { lucky = 'rarete'; bonuses = rollBonuses(rarity + 1, rng, picks, pool); }
     else {
-      // Déjà rare : le savoir-faire économise la moitié des matériaux.
+      // Rareté déjà au plus haut : le savoir-faire économise la moitié des matériaux.
       lucky = 'economie';
       for (const [m, n] of Object.entries(q.cost) as [Material, number][]) if (Math.floor(n / 2)) j.chest[m] = (j.chest[m] ?? 0) + Math.floor(n / 2);
     }
@@ -187,7 +195,7 @@ export function buyMaterial(j: Journey, m: Material): boolean {
   return true;
 }
 export function sellMaterial(j: Journey, m: Material, n = 1): boolean {
-  if (n < 1 || (j.bag[m] ?? 0) < n) return false;
+  if (UNIQUE.has(m) || n < 1 || (j.bag[m] ?? 0) < n) return false;
   j.coins += sellPrice(j, PRICE[m]) * n;
   j.bag[m]! -= n;
   if (!j.bag[m]) delete j.bag[m];

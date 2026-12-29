@@ -1,11 +1,12 @@
 import Phaser from 'phaser';
 import {
-  baseOf, BASES, baseText, BATCH, BONUS_IDS, bonusText, canWear, gearText, gearValue, PRICE, RARITY, REMEDIES, REMEDY_IDS, TIER_LEVEL, usefulBonuses, type Cost, type GearBase, type Material,
+  baseOf, BASES, baseText, BATCH, BONUS_IDS, bonusText, canWear, gearText, gearValue, PRICE, RARITY, REMEDIES, REMEDY_IDS, TIER_LEVEL, UNIQUE, usefulBonuses, type Cost, type GearBase, type Material,
 } from '../engine/gear';
 import { ITEMS } from '../engine/map';
+import { lesson, lessonBase, shopEvent, stepOf } from '../engine/side';
 import { SHOPS, type ShopId } from '../engine/story';
 import {
-  allGear, bestFor, brew, buyGear, buyMaterial, buyPrice, canPay, compare, craft, craftQuote, extraRemedyChance, levelFits, owned, sellGear, sellMaterial, sellPrice, upgrade, upgradeChance, upgradeQuote,
+  allGear, bestFor, brew, buyGear, buyMaterial, buyPrice, canPay, compare, craft, craftQuote, extraRemedyChance, levelFits, owned, sellGear, sellMaterial, sellPrice, topRarity, upgrade, upgradeChance, upgradeQuote,
   type Quote,
 } from '../engine/town';
 import type { BonusId, Gear, Rarity } from '../engine/types';
@@ -19,7 +20,7 @@ import type { Carte } from './Carte';
 type Put = <O extends Phaser.GameObjects.GameObject>(o: O) => O;
 const TITLE: Record<ShopId, string> = { forge: 'La forge', marche: "L'étal d'Estève", simples: 'Le jardin des simples' };
 /** Noms courts, pour que les coûts tiennent sur une ligne. */
-const SHORT: Record<Material, string> = { sauge: 'Sauge', racine: 'Racine', vase: 'Fleur', fer: 'Fer', peau: 'Peau', croc: 'Croc', etoffe: 'Étoffe', perle: 'Perle' };
+const SHORT: Record<Material, string> = { sauge: 'Sauge', racine: 'Racine', vase: 'Fleur', fer: 'Fer', peau: 'Peau', croc: 'Croc', etoffe: 'Étoffe', perle: 'Perle', argent: 'Argent', larme: 'Larme' };
 const pct = (n: number) => `${Math.round(n * 100)} %`;
 
 /** Forge, marché et herboristerie du bourg. */
@@ -38,6 +39,9 @@ export class Commerce extends Phaser.Scene {
     this.shop = data.shop;
     this.tab = { forge: 'fabriquer', marche: 'acheter', simples: '' }[data.shop];
     this.page = 0; this.box = null;
+    const step = stepOf(travel.journey!, 'forge');
+    if (data.shop === 'forge' && step === 2) this.who = 0;
+    if (data.shop === 'forge' && step === 3) this.tab = 'ameliorer';
     this.who = Math.min(this.who, travel.journey!.party.length - 1);
     this.layer = this.add.container();
     this.draw();
@@ -70,6 +74,17 @@ export class Commerce extends Phaser.Scene {
     else this.drawGarden(put);
   }
 
+  /** Consigne de la leçon en cours. Renvoie la place qu'elle prend. */
+  private hint(put: Put, y: number): number {
+    const line = lesson(travel.journey!, this.shop);
+    if (!line) return 0;
+    const g = put(this.add.graphics());
+    frame(g, 20, y, W - 40, 84, 0x14282e, 0x6fb8f0, 4);
+    put(this.add.image(54, y + 42, 'indice-bleu').setScale(2.6));
+    put(text(this, 88, y + 42, line, 24, T.parchment, { wordWrap: { width: W - 134 }, lineSpacing: -5 }).setOrigin(0, 0.5));
+    return 92;
+  }
+
   private costText(cost: Cost, coins = 0): string {
     const j = travel.journey!;
     const list = (Object.entries(cost) as [Material, number][]).map(([m, n]) => `${SHORT[m]} ${owned(j, m)}/${n}`);
@@ -86,25 +101,32 @@ export class Commerce extends Phaser.Scene {
       heroTabs(this, put, j.party, this.who, 228, (i) => { this.who = i; this.page = 0; this.draw(); });
       const h = j.party[this.who];
       const order = { arme: 0, tenue: 1, accessoire: 2 };
-      const rows = BASES.filter((b) => canWear(h, b)).sort((a, b) => order[a.slot] - order[b.slot] || a.tier - b.tier).map((b): Row => {
+      const learning = stepOf(j, 'forge') === 2 ? lessonBase(j) : null;
+      const first = (b: GearBase) => (b.id === learning ? 0 : 1);
+      const rows = BASES.filter((b) => canWear(h, b)).sort((a, b) => first(a) - first(b) || order[a.slot] - order[b.slot] || a.tier - b.tier).map((b): Row => {
         const fits = levelFits(j, b), q = craftQuote(b, 0), ok = canPay(j, q.cost, q.coins);
         return {
-          icon: b.icon, title: b.name, sub: baseText(b), note: fits ? this.costText(q.cost, q.coins) : `Demande le niveau ${TIER_LEVEL[b.tier]}`, noteColor: fits && ok ? T.green : T.redLight,
+          icon: b.icon, title: b.name, sub: baseText(b), selected: b.id === learning, note: fits ? this.costText(q.cost, q.coins) : `Demande le niveau ${TIER_LEVEL[b.tier]}`, noteColor: fits && ok ? T.green : T.redLight,
           buttons: [{ title: 'Choisir', enabled: fits, go: () => this.openCraft(b, 0, []) }],
         };
       });
-      drawRows(this, put, rows, 372, 7, this.page, this.turn, '');
+      const dy = this.hint(put, 372);
+      drawRows(this, put, rows, 372 + dy, dy ? 6 : 7, this.page, this.turn, '');
       return;
     }
-    const rows = allGear(j).filter((x) => x.gear.rarity < 2).map(({ gear, owner }): Row => {
+    const learning = stepOf(j, 'forge') === 3;
+    const ready = (x: Gear) => { const q = upgradeQuote(x); return canPay(j, q.cost, q.coins); };
+    // Ce qu'on peut améliorer tout de suite passe en premier.
+    const rows = allGear(j).filter((x) => x.gear.rarity < 2).sort((a, b) => Number(ready(b.gear)) - Number(ready(a.gear))).map(({ gear, owner }): Row => {
       const q = upgradeQuote(gear);
       return {
-        icon: baseOf(gear).icon, rarity: gear.rarity, title: baseOf(gear).name, sub: `${owner ? `Porté par ${owner.name}` : 'Dans le sac'}. ${gearText(gear)}`,
+        icon: baseOf(gear).icon, rarity: gear.rarity, title: baseOf(gear).name, selected: learning && ready(gear), sub: `${owner ? `Porté par ${owner.name}` : 'Dans le sac'}. ${gearText(gear)}`,
         note: this.costText(q.cost, q.coins), noteColor: canPay(j, q.cost, q.coins) ? T.green : T.redLight,
         buttons: [{ title: 'Améliorer', enabled: canPay(j, q.cost, q.coins), go: () => this.openUpgrade(gear, null) }],
       };
     });
-    drawRows(this, put, rows, 236, 8, this.page, this.turn, "Rien à améliorer : tout est déjà rare, ou tu n'as pas d'équipement.");
+    const dy = this.hint(put, 236);
+    drawRows(this, put, rows, 236 + dy, dy ? 7 : 8, this.page, this.turn, "Rien à améliorer : tout est déjà rare, ou tu n'as pas d'équipement.");
   }
 
   /** Grille de bonus à cocher. */
@@ -146,8 +168,9 @@ export class Commerce extends Phaser.Scene {
     const d = compare(h, now);
     put(text(this, 170, top + 142, `Pour ${h.name} : ${d.text}`, 24, d.score > 0 ? T.green : d.score < 0 ? T.redLight : T.dim, { wordWrap: { width: 480 } }));
     ([0, 1, 2] as Rarity[]).forEach((r) => put(new Button(this, 56 + r * 205, top + 220, 198, 84, () => this.openCraft(b, r, picks.slice(0, r)), 27))
-      .set({ title: RARITY[r], sub: r ? `${r} bonus au choix` : 'sans bonus', selected: r === rarity, tone: r === rarity ? 'parchment' : 'dark' }));
-    put(text(this, 60, top + 322, rarity ? `Bonus choisis : ${picks.length} sur ${rarity}` : 'Monte la rareté pour choisir des bonus', 26, picks.length === rarity ? T.gold : T.redLight));
+      
+      .set({ title: RARITY[r], enabled: r <= topRarity(j), sub: r > topRarity(j) ? 'savoir perdu' : r ? `${r} bonus au choix` : 'sans bonus', selected: r === rarity, tone: r === rarity ? 'parchment' : 'dark' }));
+    put(text(this, 60, top + 322, rarity ? `Bonus choisis : ${picks.length} sur ${rarity}` : "Peu commun : un éclat d'argent, un bonus", 26, picks.length === rarity ? T.gold : T.redLight));
     this.bonusGrid(box, top + 362, b.tier, picks, [], rarity, pool, (id) => {
       const next = picks.includes(id) ? picks.filter((x) => x !== id) : [...picks, id].slice(-rarity);
       this.openCraft(b, rarity, next);
@@ -157,11 +180,12 @@ export class Commerce extends Phaser.Scene {
     this.quote(box, top + 692, q);
     const luck = upgradeChance(j, b);
     put(text(this, 60, top + 764, luck
-      ? `${b.metal ? 'Savoir-faire des nains' : 'Doigts fins des lutins'} : ${pct(luck)} de chances ${rarity < 2 ? "d'obtenir la rareté au-dessus" : "d'économiser la moitié des matériaux"}.`
+      ? `${b.metal ? 'Savoir-faire des nains' : 'Doigts fins des lutins'} : ${pct(luck)} de chances ${rarity < topRarity(j) ? "d'obtenir la rareté au-dessus" : "d'économiser la moitié des matériaux"}.`
       : `${b.metal ? 'Un nain' : 'Un lutin'} dans l'équipe donnerait une chance d'obtenir mieux.`, 24, luck ? T.green : T.dim, { wordWrap: { width: 600 } }));
     const ready = picks.length === rarity && canPay(j, q.cost, q.coins);
     put(new Button(this, 60, top + 862, 600, 96, () => {
       const made = craft(j, b.id, rarity, picks, Math.random, pool);
+      if (made) { shopEvent(j, 'fabrique'); if (made.gear.rarity) shopEvent(j, 'peuCommun'); }
       if (made) this.showCrafted(made.gear, made.lucky);
     }, 34)).set({ title: 'Fabriquer', sub: picks.length < rarity ? 'Choisis tes bonus' : ready ? 'Toujours réussi' : 'Il manque quelque chose', tone: 'red', enabled: ready });
     put(new Button(this, 230, top + 980, 260, 78, this.shut, 28)).set({ title: 'Annuler', tone: 'dark' });
@@ -172,6 +196,7 @@ export class Commerce extends Phaser.Scene {
     persistJourney();
     const j = travel.journey!;
     const best = bestFor(j, gear);
+    this.draw();
     const { box, top } = modal(this, 560, baseOf(gear).name);
     this.box = box;
     const g = this.add.graphics();
@@ -197,7 +222,7 @@ export class Commerce extends Phaser.Scene {
     this.bonusGrid(box, top + 156, b.tier, pick ? [pick] : [], gear.bonuses, 1, pool, (id) => this.openUpgrade(gear, id));
     box.add(text(this, 60, top + 454, 'Coût, sac et coffre compris', 26, T.gold));
     this.quote(box, top + 492, q);
-    box.add(new Button(this, 60, top + 612, 600, 96, () => { if (pick && upgrade(j, gear.uid, pick)) this.showCrafted(gear, null); }, 34)
+    box.add(new Button(this, 60, top + 612, 600, 96, () => { if (pick && upgrade(j, gear.uid, pick)) { shopEvent(j, 'peuCommun'); this.showCrafted(gear, null); } }, 34)
       .set({ title: 'Améliorer', sub: pick ? '' : 'Choisis un bonus', tone: 'red', enabled: !!pick && canPay(j, q.cost, q.coins) }));
     box.add(new Button(this, 230, top + 736, 260, 78, this.shut, 28).set({ title: 'Annuler', tone: 'dark' }));
   }
@@ -219,26 +244,27 @@ export class Commerce extends Phaser.Scene {
       rows = [
         ...j.stall.gear.map((x) => {
           const p = buyPrice(j, gearValue(x));
-          return gearRow(x, [{ title: 'Acheter', sub: `${p} d.`, enabled: j.coins >= p, go: () => { buyGear(j, x.uid); this.refresh(); } }]);
+          return gearRow(x, [{ title: 'Acheter', sub: `${p} d.`, enabled: j.coins >= p, go: () => { if (buyGear(j, x.uid)) shopEvent(j, 'commerce'); this.refresh(); } }]);
         }),
         ...(Object.entries(j.stall.goods) as [Material, number][]).map(([m, n]): Row => {
           const p = buyPrice(j, PRICE[m]);
-          return { icon: m, title: ITEMS[m].name, sub: `${n} en stock, tu en as ${owned(j, m)}`, buttons: [{ title: 'Acheter', sub: `${p} d.`, enabled: j.coins >= p, go: () => { buyMaterial(j, m); this.refresh(); } }] };
+          return { icon: m, title: ITEMS[m].name, sub: `${n} en stock, tu en as ${owned(j, m)}`, buttons: [{ title: 'Acheter', sub: `${p} d.`, enabled: j.coins >= p, go: () => { if (buyMaterial(j, m)) shopEvent(j, 'commerce'); this.refresh(); } }] };
         }),
       ];
     } else {
       rows = [
-        ...j.gear.map((x) => gearRow(x, [{ title: 'Vendre', sub: `${sellPrice(j, gearValue(x))} d.`, tone: 'dark', go: () => { sellGear(j, x.uid); this.refresh(); } }])),
-        ...(Object.entries(j.bag) as [Material, number][]).map(([m, n]): Row => {
+        ...j.gear.map((x) => gearRow(x, [{ title: 'Vendre', sub: `${sellPrice(j, gearValue(x))} d.`, tone: 'dark', go: () => { if (sellGear(j, x.uid)) shopEvent(j, 'commerce'); this.refresh(); } }])),
+        ...(Object.entries(j.bag) as [Material, number][]).filter(([m]) => !UNIQUE.has(m)).map(([m, n]): Row => {
           const p = sellPrice(j, PRICE[m]);
           return {
             icon: m, title: `${ITEMS[m].name} x${n}`, sub: ITEMS[m].text,
-            buttons: [{ title: 'Un', sub: `${p} d.`, tone: 'dark', go: () => { sellMaterial(j, m); this.refresh(); } }, { title: 'Tout', sub: `${p * n} d.`, tone: 'dark', go: () => { sellMaterial(j, m, n); this.refresh(); } }],
+            buttons: [{ title: 'Un', sub: `${p} d.`, tone: 'dark', go: () => { if (sellMaterial(j, m)) shopEvent(j, 'commerce'); this.refresh(); } }, { title: 'Tout', sub: `${p * n} d.`, tone: 'dark', go: () => { if (sellMaterial(j, m, n)) shopEvent(j, 'commerce'); this.refresh(); } }],
           };
         }),
       ];
     }
-    drawRows(this, put, rows, 236, 7, this.page, this.turn, this.tab === 'acheter' ? "L'étal est vide. Il sera regarni après une nuit à l'auberge." : 'Rien à vendre dans le sac.');
+    const dy = this.hint(put, 236);
+    drawRows(this, put, rows, 236 + dy, dy ? 6 : 7, this.page, this.turn, this.tab === 'acheter' ? "L'étal est vide. Il sera regarni après une nuit à l'auberge." : 'Rien à vendre dans le sac.');
     const human = j.party.some((h) => h.race === 'humain');
     put(text(this, W / 2, 1112, human ? "Un humain dans l'équipe : achats et ventes à meilleur prix." : "L'étal change après chaque nuit à l'auberge.", 23, human ? T.green : T.dim).setOrigin(0.5, 0));
   }
@@ -251,12 +277,13 @@ export class Commerce extends Phaser.Scene {
       const r = REMEDIES[id], ok = canPay(j, r.cost);
       return {
         icon: id, title: `${r.name}   (tu en as ${j.remedies[id] ?? 0})`, sub: r.text, note: this.costText(r.cost), noteColor: ok ? T.green : T.redLight,
-        buttons: [{ title: 'Préparer', sub: `x${BATCH}`, enabled: ok, go: () => { const n = brew(j, id, Math.random); this.refresh(); if (n > BATCH) this.cheer(); } }],
+        buttons: [{ title: 'Préparer', sub: `x${BATCH}`, enabled: ok, go: () => { const n = brew(j, id, Math.random); if (n) shopEvent(j, 'remede'); this.refresh(); if (n > BATCH) this.cheer(); } }],
       };
     });
-    drawRows(this, put, rows, 170, 4, 0, () => {}, '');
+    const dy = this.hint(put, 160);
+    drawRows(this, put, rows, 170 + dy, 4, 0, () => {}, '');
     const luck = extraRemedyChance(j);
-    put(text(this, W / 2, 650, `Les remèdes s'utilisent en combat : trois au plus, et chacun prend l'action d'un personnage.\n\n${luck ? `Un sang-fée dans l'équipe : ${pct(luck)} de chances d'en obtenir un de plus.` : "Un sang-fée dans l'équipe donnerait une chance d'en obtenir un de plus."}`, 26, T.dim, { align: 'center', wordWrap: { width: 600 } }).setOrigin(0.5, 0));
+    put(text(this, W / 2, 650 + dy, `Les remèdes s'utilisent en combat : trois au plus, et chacun prend l'action d'un personnage.\n\n${luck ? `Un sang-fée dans l'équipe : ${pct(luck)} de chances d'en obtenir un de plus.` : "Un sang-fée dans l'équipe donnerait une chance d'en obtenir un de plus."}`, 26, T.dim, { align: 'center', wordWrap: { width: 600 } }).setOrigin(0.5, 0));
   }
 
   private cheer() {

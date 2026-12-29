@@ -39,6 +39,7 @@ npm run build    # un seul fichier : dist/index.html
   - `story.ts` : étapes, personnages et dialogues du chapitre 1
   - `gear.ts` : objets, bonus, raretés, recettes et remèdes
   - `town.ts` : forge, marché, herboristerie et avantages des races
+  - `side.ts` : quêtes d'introduction de la forge, du marché et de l'herboristerie
   - `journey.ts` : fatigue, repos, expérience, sac et coffre
 - `src/scenes` : titre, création du héros, carte, auberge et combat, avec [Phaser](https://phaser.io)
 - `src/art.ts`, `src/heroart.ts`, `src/mapart.ts` et `src/icons.ts` : sprites, décors et icônes provisoires, dessinés par le code

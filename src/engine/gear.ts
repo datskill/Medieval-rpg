@@ -1,7 +1,10 @@
 import { CLASSES } from './data';
 import type { BonusId, ClassId, Gear, GearSlot, Hero, Rarity, RemedyId, Stat, Targeting } from './types';
 
-export type Material = 'sauge' | 'racine' | 'vase' | 'fer' | 'peau' | 'croc' | 'etoffe' | 'perle';
+export type Material = 'sauge' | 'racine' | 'vase' | 'fer' | 'peau' | 'croc' | 'etoffe' | 'perle' | 'argent' | 'larme';
+/** Matériau unique exigé par chaque rareté : un seul par pièce, introuvable au marché. */
+export const KEY_MATERIAL: Record<Rarity, Material | null> = { 0: null, 1: 'argent', 2: 'larme' };
+export const UNIQUE = new Set<Material>(['argent', 'larme']);
 export type Cost = Partial<Record<Material, number>>;
 
 export interface GearBase {
@@ -117,7 +120,7 @@ export function starterGear(trade: ClassId): Hero['gear'] {
 
 // ---------- Valeurs ----------
 
-export const PRICE: Record<Material, number> = { sauge: 1, racine: 2, vase: 3, fer: 3, peau: 1, croc: 1, etoffe: 2, perle: 8 };
+export const PRICE: Record<Material, number> = { sauge: 1, racine: 2, vase: 3, fer: 3, peau: 1, croc: 1, etoffe: 2, perle: 8, argent: 10, larme: 40 };
 export const gearValue = (g: Gear) => [4, 12, 30][baseOf(g).tier - 1] * [1, 2, 4][g.rarity];
 
 // ---------- Remèdes ----------

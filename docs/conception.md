@@ -242,13 +242,17 @@ Chaque nuit donne droit à un plat et une boisson, actifs jusqu’à la nuit sui
 
 Les meilleurs objets se fabriquent ; les monstres donnent surtout des matériaux. Chaque personnage porte une arme, une tenue et un accessoire.
 
-| Rareté | Effets bonus | Source principale |
-| --- | --- | --- |
-| Commun | 0 | Marché, monstres |
-| Peu commun | 1 | Monstres, atelier |
-| Rare | 2 | Quêtes, donjons, atelier |
-| Épique | 3 | Atelier, avec un matériau de boss |
-| Légendaire | 3 et un effet unique | Atelier, avec une relique de fin de chapitre |
+| Rareté | Couleur | Bonus | Matériau unique pour fabriquer | Accessible |
+| --- | --- | --- | --- | --- |
+| Commun | Blanc | 0 | Aucun | Dès le début |
+| Peu commun | Vert | 1 | Un éclat d’argent | Dès la quête de la forge |
+| Rare | Bleu | 2 | Un éclat d’argent et une larme de drac | Après la première larme, à la rivière |
+| Épique | Violet | 3 | Un matériau de boss | Plus tard |
+| Légendaire | À définir | 3 et un effet unique | Une relique de fin de chapitre | Plus tard |
+
+Chaque rareté exige un matériau unique, en plus de la matière ordinaire. Ces matériaux ne s’achètent pas et ne se vendent pas. Les routiers et les minerais donnent parfois un éclat d’argent.
+
+Aucun objet rare n’apparaît avant le niveau 3, ni au marché ni dans le butin. Le coup de chance d’une race ne contourne jamais ces limites.
 
 L’arme dépend du métier. Tenues et accessoires sont libres, mais les armures de fer coûtent de l’Adresse et de l’Esprit.
 
@@ -331,6 +335,18 @@ Deux ou trois bulles à la fois, toujours passables. Certaines réponses changen
 - **Le sel du passeur** (livrer) : le passeur paie pour ne plus traverser la nuit.
 - **Loups maigres** (chasser) : les loups fuient la rivière, et non l’inverse.
 - **Fleurs de vase** (récolter) : une plante ne pousse que là où des gens ont disparu.
+
+### Quêtes d’introduction du bourg
+
+Tout personnage secondaire qui rend un service arrive par une courte quête, qui sert aussi de tutoriel. Cette règle vaut pour les prochains personnages.
+
+| Quête | Personnage | Étapes | Ce qu’elle apprend |
+| --- | --- | --- | --- |
+| La première pièce | Bérengère | Rapporter un minerai, fabriquer un objet, puis en faire un peu commun | Forge, raretés et matériaux uniques |
+| Le sel de la ferme | Estève | Livrer du sel à la mère du héros, puis vendre ou acheter | Marché |
+| Les mains retiennent | Sœur Agnès | Cueillir deux sauges, puis préparer un remède | Récolte et remèdes |
+
+Une étoile bleue signale les quêtes secondaires, une étoile dorée l’histoire. Le journal les range dans deux onglets.
 
 ## Donjons, mode infini et ascension
 

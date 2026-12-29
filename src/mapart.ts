@@ -54,6 +54,10 @@ export function makeMapTextures(scene: Phaser.Scene) {
     const r = pen(c);
     r(4, 0, 4, 12, INK); r(0, 4, 12, 4, INK); r(2, 2, 8, 8, INK); r(5, 1, 2, 10, '#f2c14a'); r(1, 5, 10, 2, '#f2c14a'); r(3, 3, 6, 6, '#f2c14a'); r(5, 5, 2, 2, '#ffffff');
   });
+  canvas(scene, 'indice-bleu', 12, 12, (c) => {
+    const r = pen(c);
+    r(4, 0, 4, 12, INK); r(0, 4, 12, 4, INK); r(2, 2, 8, 8, INK); r(5, 1, 2, 10, '#6fb8f0'); r(1, 5, 10, 2, '#6fb8f0'); r(3, 3, 6, 6, '#6fb8f0'); r(5, 5, 2, 2, '#ffffff');
+  });
   canvas(scene, 'chapelle', 68, 100, chapel);
   canvas(scene, 'puits', 22, 26, (c) => {
     const r = pen(c);

@@ -37,7 +37,7 @@ export const FARM: Point = { x: 31, y: 45 };
 /** Rangée du pont barrée tant que l'histoire l'exige. */
 export const BRIDGE_ROW = 9;
 
-export type ItemId = 'sauge' | 'racine' | 'vase' | 'fer' | 'peau' | 'croc' | 'etoffe' | 'perle';
+export type ItemId = 'sauge' | 'racine' | 'vase' | 'fer' | 'peau' | 'croc' | 'etoffe' | 'perle' | 'argent' | 'larme';
 export const ITEMS: Record<ItemId, { name: string; text: string }> = {
   sauge: { name: 'Sauge', text: 'Une plante à soigner.' },
   racine: { name: 'Racine de garou', text: 'Amère. Les loups la contournent.' },
@@ -47,6 +47,8 @@ export const ITEMS: Record<ItemId, { name: string; text: string }> = {
   croc: { name: 'Croc', text: 'Encore tranchant.' },
   etoffe: { name: 'Étoffe', text: 'Arrachée à un routier.' },
   perle: { name: 'Perle trouble', text: 'Elle reste froide, même au soleil.' },
+  argent: { name: "Éclat d'argent", text: 'Indispensable pour une pièce peu commune.' },
+  larme: { name: 'Larme de drac', text: 'Indispensable pour une pièce rare.' },
 };
 
 export interface Node extends Point { id: string; item: ItemId }
