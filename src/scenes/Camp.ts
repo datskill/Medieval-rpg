@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
-import { CLASSES, ENCOUNTERS, MAX_RANK, MONSTERS, RACES, spellCooldown } from '../engine/data';
+import { CLASSES, className, ENCOUNTERS, MAX_RANK, MONSTERS, RACES, spellCooldown } from '../engine/data';
 import { affinity, canInvest, heroMaxHp, heroStats, invest, respec } from '../engine/progression';
 import type { MonsterId, Stat } from '../engine/types';
 import { helpSeen, markHelpSeen, persist, persistJourney, resetSave, store, travel } from '../store';
+import { heroKey } from '../heroart';
 import { iconKey } from '../icons';
 import { Button, C, frame, helpModal, setupCamera, T, text, W } from '../ui';
 
@@ -56,7 +57,7 @@ export class Camp extends Phaser.Scene {
       const x = 20 + i * 172;
       const on = i === this.selected;
       frame(g, x, 186, 164, 172, on ? C.line : C.panel, on ? C.gold : C.ink, on ? 6 : 4);
-      put(this.add.image(x + 82, 256, h.id).setScale(4.5));
+      put(this.add.image(x + 82, 256, heroKey(this, h)).setScale(4.5));
       put(text(this, x + 82, 318, h.name, 25).setOrigin(0.5, 0));
       if (h.points > 0) {
         const b = put(this.add.graphics());
@@ -73,7 +74,7 @@ export class Camp extends Phaser.Scene {
     const st = heroStats(h);
     const af = affinity(h.race, h.classId);
     frame(g, 20, 368, W - 40, 166, C.panel, C.ink);
-    put(text(this, 38, 378, `${cls.name}, ${cls.role.toLowerCase()}, niveau ${h.level}`, 29, T.gold));
+    put(text(this, 38, 378, `${className(h)}, ${cls.role.toLowerCase()}, niveau ${h.level}`, 29, T.gold));
     put(text(this, 38, 414, cls.description, 23, T.parchment, { wordWrap: { width: W - 76 } }));
     put(text(this, 38, 468, `${race.name} : affinité ${af.label.toLowerCase()} (${af.bonus >= 0 ? '+' : ''}${Math.round(af.bonus * 100)} % ${STAT[af.stat]})`, 23, T.green));
     put(text(this, 38, 497, `Force ${st.force}   Adresse ${st.adresse}   Esprit ${st.esprit}   PV ${heroMaxHp(h)}`.replace(/\./g, ','), 23, T.dim));

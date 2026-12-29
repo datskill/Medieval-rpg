@@ -3,15 +3,16 @@ import { createParty, invest, levelUp } from '../src/engine/progression';
 import { careful, naive, play } from './bot';
 
 export const BUILD: Record<string, string[]> = {
-  aubree: ['bouclier', 'mur', 'bouclier', 'provocation', 'provocation', 'mur', 'ligne'],
-  gaucelm: ['epieu', 'battue', 'miseAMort', 'epieu', 'battue', 'miseAMort', 'battue'],
-  melisende: ['belladone', 'cataplasme', 'sels', 'cataplasme', 'tisane', 'belladone', 'tisane'],
-  peirol: ['passepasse', 'chant', 'chant', 'passepasse', 'moquerie', 'passepasse', 'moquerie'],
+  paysan: [],
+  sergent: ['bouclier', 'mur', 'bouclier', 'provocation', 'provocation', 'mur', 'ligne'],
+  louvetier: ['epieu', 'battue', 'miseAMort', 'epieu', 'battue', 'miseAMort', 'battue'],
+  herboriste: ['belladone', 'cataplasme', 'sels', 'cataplasme', 'tisane', 'belladone', 'tisane'],
+  jongleur: ['passepasse', 'chant', 'chant', 'passepasse', 'moquerie', 'passepasse', 'moquerie'],
 };
 
 export function partyAt(level: number, spend = true) {
   const party = createParty();
-  for (const h of party) for (let l = 1; l < level; l++) { levelUp(h); if (spend) invest(h, BUILD[h.id][l - 1]); }
+  for (const h of party) for (let l = 1; l < level; l++) { levelUp(h); if (spend) invest(h, BUILD[h.classId][l - 1]); }
   return party;
 }
 

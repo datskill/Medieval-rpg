@@ -1,13 +1,17 @@
 import Phaser from 'phaser';
+import { heroKey, npcKey } from '../heroart';
 import { iconKey } from '../icons';
 import {
-  camp, campBlocker, eat, fatiguePenalty, bagSlotsUsed, levelFor, maxHpOf, mealBlocker, mealCost, pendingLevels, RULES, xpFor,
+  camp, campBlocker, eat, fatiguePenalty, bagSlotsUsed, levelFor, maxHpOf, mealBlocker, mealCost, pendingLevels, RULES, xpFor, type Journey,
 } from '../engine/journey';
-import { MAX_LEVEL } from '../engine/data';
+import { castOf } from '../engine/cast';
+import { CLASSES, className, MAX_LEVEL } from '../engine/data';
+import { casesDone, isChoice, MATES, objective, tradeChosen, type Beat, type Cast, type Line } from '../engine/story';
+import type { ClassId, Stat } from '../engine/types';
 import { ITEMS, type ItemId } from '../engine/map';
-import { heroMaxHp } from '../engine/progression';
+import { affinity, heroMaxHp, learnTrade } from '../engine/progression';
 import { markTravelHelpSeen, persistJourney, travel, travelHelpSeen } from '../store';
-import { Button, C, frame, H, helpModal, hpBar, modal, RES, T, text, TRAVEL_HELP, W } from '../ui';
+import { Button, C, frame, H, helpModal, hpBar, modal, RES, STORY_HELP, T, text, TRAVEL_HELP, W } from '../ui';
 
 /** Interface posée sur la carte : état de l'équipe, sac, repos. */
 export class Hud extends Phaser.Scene {
@@ -15,17 +19,27 @@ export class Hud extends Phaser.Scene {
   private banner: Phaser.GameObjects.Container | null = null;
   private open: Phaser.GameObjects.Container | null = null;
 
+  private talk: { beats: Beat[]; i: number; cast: Cast; done: () => void } | null = null;
+  private guides: Phaser.GameObjects.Graphics | null = null;
+  /** Annonce à faire au prochain affichage de la carte. */
+  welcome = '';
+
   constructor() { super('hud'); }
+
+  get talking() { return !!this.talk; }
 
   /** Une fenêtre est ouverte : la carte se met en pause. */
   get blocked() { return !!this.open; }
 
   create() {
     this.cameras.main.setZoom(RES).centerOn(W / 2, H / 2);
-    this.open = null; this.banner = null;
+    this.open = null; this.banner = null; this.talk = null;
+    this.guides = this.add.graphics();
     this.layer = this.add.container();
     this.draw();
-    if (!travelHelpSeen()) this.openHelp();
+    // Pendant le prologue, l'histoire passe avant l'aide.
+    if (!travelHelpSeen() && !travel.journey!.story) this.openHelp();
+    if (this.welcome) { const w = this.welcome; this.welcome = ''; this.time.delayedCall(90, () => this.announce(w, 'Son niveau suit le tien')); }
   }
 
   draw() {
@@ -57,11 +71,18 @@ export class Hud extends Phaser.Scene {
     j.party.forEach((h, i) => {
       const x = 12 + i * 106;
       frame(g, x, 1126, 100, 142, C.panel, C.line);
-      put(this.add.image(x + 50, 1186, h.id).setScale(3.4));
+      put(this.add.image(x + 50, 1186, heroKey(this, h)).setScale(3.4));
       put(hpBar(this, g, x + 9, 1238, 82, j.hp[h.id], maxHpOf(j, h), heroMaxHp(h)));
     });
     put(new Button(this, 442, 1126, 128, 142, () => this.openBag(), 27, 'dessus')).set({ title: 'Sac', icon: iconKey('peau') });
     put(new Button(this, 580, 1126, 128, 142, () => this.openRest(), 27, 'dessus')).set({ title: 'Repos', icon: iconKey('ration') });
+    if (j.story) {
+      frame(g, 12, 92, W - 24, 56, 0x0b171b, C.line);
+      put(this.add.image(40, 120, 'indice').setScale(2.4));
+      put(text(this, 66, 104, objective(castOf(j)), 24, T.parchment));
+      put(text(this, W - 28, 104, 'Journal', 24, T.gold).setOrigin(1, 0));
+      put(this.add.zone(12, 92, W - 24, 56).setOrigin(0).setInteractive({ useHandCursor: true })).on('pointerup', () => this.openJournal());
+    }
     if (pendingLevels(j)) {
       const t = put(text(this, W / 2, 1090, `Niveau ${levelFor(j.xp)} à valider à l'auberge`, 25, T.gold, { stroke: '#1a1216', strokeThickness: 8 }));
       t.setOrigin(0.5);
@@ -70,7 +91,7 @@ export class Hud extends Phaser.Scene {
 
   announce(title: string, sub: string) {
     this.banner?.destroy();
-    const box = this.add.container(0, 0);
+    const box = this.add.container(0, travel.journey?.story ? 60 : 0);
     box.add([
       text(this, W / 2, 138, title, 44, T.parchment, { stroke: '#1a1216', strokeThickness: 10 }).setOrigin(0.5),
       text(this, W / 2, 182, sub, 27, T.gold, { stroke: '#1a1216', strokeThickness: 8 }).setOrigin(0.5),
@@ -86,9 +107,12 @@ export class Hud extends Phaser.Scene {
     this.scene.start('titre');
   }
 
+  /** Aide des déplacements, une seule fois, après l'introduction. */
+  firstHelp() { if (!travelHelpSeen()) this.openHelp(); }
+
   private openHelp() {
     if (this.open) return;
-    this.open = helpModal(this, () => { this.open = null; markTravelHelpSeen(); }, TRAVEL_HELP);
+    this.open = helpModal(this, () => { this.open = null; markTravelHelpSeen(); }, travel.journey!.story ? STORY_HELP : TRAVEL_HELP);
   }
 
   private close = () => { this.open?.destroy(); this.open = null; this.draw(); };
@@ -118,7 +142,7 @@ export class Hud extends Phaser.Scene {
     const { box, top } = modal(this, 620, 'Se reposer');
     const cost = mealCost(j);
     const noMeal = mealBlocker(j), noCamp = campBlocker(j);
-    box.add(text(this, W / 2, top + 92, `${j.rations} rations. Un repas en coûte ${cost} : une par personne,\ndeux pour Aubrée.`, 25, T.dim, { align: 'center' }).setOrigin(0.5, 0));
+    box.add(text(this, W / 2, top + 92, `${j.rations} rations. Un repas en coûte ${cost} : une par personne,\ndeux pour un sang-de-géant.`, 25, T.dim, { align: 'center' }).setOrigin(0.5, 0));
     const done = (ok: boolean, title: string, sub: string) => { if (!ok) return; persistJourney(); this.close(); this.announce(title, sub); };
     const pct = (n: number) => `${Math.round(n * 100)} % des PV`;
     box.add(new Button(this, 60, top + 176, W - 120, 142, () => done(eat(j), 'Repas pris', `Fatigue ${j.fatigue}`), 32).set({
@@ -131,5 +155,169 @@ export class Hud extends Phaser.Scene {
     }));
     box.add(new Button(this, 230, top + 508, 260, 80, this.close, 28).set({ title: 'Fermer', tone: 'red' }));
     this.open = box;
+  }
+
+  // ---------- Objectifs ----------
+
+  /** Flèches vers les points hors de l'écran, en coordonnées d'interface. */
+  arrows(points: { x: number; y: number }[]) {
+    const g = this.guides;
+    if (!g) return;
+    g.clear();
+    if (this.open) return;
+    const top = 190, bottom = 1070, side = 34;
+    for (const p of points) {
+      if (p.x > 0 && p.x < W && p.y > 150 && p.y < 1112) continue;
+      const cx = W / 2, cy = 610, a = Math.atan2(p.y - cy, p.x - cx);
+      const k = Math.min((W / 2 - side) / Math.abs(Math.cos(a) || 1e-6), (bottom - top) / 2 / Math.abs(Math.sin(a) || 1e-6));
+      const x = cx + Math.cos(a) * k, y = cy + Math.sin(a) * k;
+      const tri = (r: number, col: number) => g.fillStyle(col).fillTriangle(
+        x + Math.cos(a) * r, y + Math.sin(a) * r, x + Math.cos(a + 2.4) * r, y + Math.sin(a + 2.4) * r, x + Math.cos(a - 2.4) * r, y + Math.sin(a - 2.4) * r);
+      tri(30, C.ink); tri(21, C.gold);
+    }
+  }
+
+  private openJournal() {
+    if (this.open) return;
+    const j = travel.journey!;
+    const c = castOf(j);
+    const st = c.story;
+    const past = st.stage !== 'panier' && st.stage !== 'consul';
+    const lines: [string, string, string][] = [];
+    lines.push(['La glaneuse', st.stage === 'panier' ? 'Azalaïs a disparu près de la forêt.' : "Son panier était couvert de vase, loin de l'eau.", st.stage === 'panier' ? T.gold : T.green]);
+    if (past) lines.push(['Le métier', st.stage === 'metier' ? 'Quatre personnes du bourg peuvent te former.' : `Tu es ${className(j.party[0]).toLowerCase()}.`, st.stage === 'metier' ? T.gold : T.green]);
+    for (const m of MATES) {
+      const s = st.cases[m.id];
+      if (s !== 'attente') lines.push([`${m.caseName} (${m.name})`, s === 'faite' ? m.clue : `${m.task}.`, s === 'faite' ? T.green : T.gold]);
+    }
+    if (st.stage === 'lames' || st.stage === 'fin') lines.push(['La mine', st.stage === 'fin' ? "L'entrée est sous les rochers, passé le pont." : 'Les gardes du sentier savent où elle est.', st.stage === 'fin' ? T.green : T.gold]);
+    const h = 330 + lines.length * 104;
+    const { box, top } = modal(this, h, 'Journal');
+    box.add(text(this, W / 2, top + 92, `${objective(c)}${st.stage === 'enquetes' ? `\nIndices : ${casesDone(st)} sur 3` : ''}`, 27, T.parchment, { align: 'center', wordWrap: { width: W - 130 } }).setOrigin(0.5, 0));
+    lines.forEach(([title, body, col], i) => {
+      box.add(text(this, 64, top + 176 + i * 104, title, 28, col));
+      box.add(text(this, 64, top + 208 + i * 104, body, 24, T.parchment, { wordWrap: { width: W - 128 }, lineSpacing: -4 }));
+    });
+    box.add(new Button(this, 230, top + h - 110, 260, 80, this.close, 28).set({ title: 'Fermer', tone: 'red' }));
+    this.open = box;
+  }
+
+  // ---------- Dialogues ----------
+
+  play(beats: Beat[], cast: Cast, done: () => void) {
+    this.open?.destroy();
+    this.banner?.destroy(); this.banner = null;
+    this.talk = { beats: [...beats], i: 0, cast, done };
+    this.showBeat();
+  }
+
+  /** Avance d'une bulle, sauf devant une question. */
+  next() {
+    const t = this.talk;
+    if (!t || isChoice(t.beats[t.i])) return;
+    t.i++;
+    this.showBeat();
+  }
+
+  /** Passe tout le reste ; une question reçoit sa première réponse, qui ne change que le ton. */
+  private skip() { if (this.talk) { this.talk.i = this.talk.beats.length; this.showBeat(); } }
+
+  private showBeat() {
+    const t = this.talk!;
+    this.open?.destroy();
+    this.open = null;
+    if (t.i >= t.beats.length) { this.talk = null; t.done(); return; }
+    const beat = t.beats[t.i];
+    const box = this.add.container(0, 0).setDepth(100);
+    this.open = box;
+    const shade = this.add.rectangle(0, 0, W, H, 0x060d10, 0.35).setOrigin(0).setInteractive();
+    box.add(shade);
+    if (isChoice(beat)) {
+      // La dernière réplique reste visible au-dessus des réponses.
+      const prev = t.beats.slice(0, t.i).reverse().find((b): b is Line => !isChoice(b));
+      const top = H - 40 - beat.options.length * 104;
+      if (prev) this.bubble(box, prev, top - 268, false);
+      beat.options.forEach((o, i) => box.add(new Button(this, 24, top + i * 104, W - 48, 94, () => {
+        t.beats.splice(t.i, 1, ...o.reply);
+        this.showBeat();
+      }, 29).set({ title: o.text })));
+    } else {
+      shade.on('pointerup', () => this.next());
+      this.bubble(box, beat, H - 292, true);
+    }
+    if (t.i < t.beats.length - 1) box.add(new Button(this, W - 164, 162, 144, 62, () => this.skip(), 26).set({ title: 'Passer', tone: 'dark' }));
+  }
+
+  private bubble(box: Phaser.GameObjects.Container, line: Line, y: number, more: boolean) {
+    const g = this.add.graphics();
+    box.add(g);
+    const j = travel.journey!;
+    const told = line.who === 'recit';
+    frame(g, 14, y, W - 28, 256, told ? 0x14282e : C.parchment, told ? C.line : C.ink, 6);
+    if (told) {
+      box.add(text(this, W / 2, y + 122, line.text, 31, T.parchment, { align: 'center', wordWrap: { width: W - 110 } }).setOrigin(0.5));
+    } else {
+      const mine = line.who === 'heros';
+      const px = mine ? W - 118 : 118;
+      frame(g, px - 82, y + 24, 164, 172, C.panel, C.ink, 5);
+      const mate = j.party.find((h) => h.id === line.who);
+      box.add(this.add.image(px, y + 110, mate ? heroKey(this, mate) : npcKey(this, line.who, j.party[0].race)).setScale(5.6).setFlipX(mine));
+      const name = mine ? j.party[0].name : line.who === 'mere' ? 'Ta mère' : line.who === 'consul' ? 'Le consul' : MATES.find((m) => m.id === line.who)!.name;
+      box.add(text(this, px, y + 204, name, 26, T.ink).setOrigin(0.5, 0));
+      box.add(text(this, mine ? 40 : 222, y + 30, line.text, 30, T.ink, { wordWrap: { width: W - 270 }, lineSpacing: -2 }));
+    }
+    if (more) g.fillStyle(told ? C.gold : C.red).fillTriangle(W / 2 - 14, y + 234, W / 2 + 14, y + 234, W / 2, y + 250);
+  }
+
+  // ---------- Choix du métier ----------
+
+  /** Fiche d'un métier : rôle, sorts, affinité et sa raison, essai et choix définitif. */
+  openTrade(trade: ClassId, chosen: () => void) {
+    this.open?.destroy();
+    const j: Journey = travel.journey!;
+    const me = j.party[0];
+    const cls = CLASSES[trade];
+    const { box, top } = modal(this, 1010, me.gender === 'f' ? cls.nameF : cls.name);
+    this.open = box;
+    box.add(this.add.image(132, top + 176, heroKey(this, { ...me, classId: trade })).setScale(7));
+    box.add(text(this, 236, top + 104, cls.role, 34, T.parchment));
+    box.add(text(this, 236, top + 148, cls.description, 26, T.dim, { wordWrap: { width: W - 296 } }));
+    const af = affinity(me.race, trade);
+    const stat: Record<Stat, string> = { force: 'de Force', adresse: "d'Adresse", esprit: "d'Esprit" };
+    const race = { humain: 'un humain', nain: 'un nain', geant: 'un sang-de-géant', lutin: 'un lutin', fee: 'un sang-fée' }[me.race];
+    const why = af.bonus ? `${race} ${af.bonus > 0 ? 'gagne' : 'perd'} ${Math.round(Math.abs(af.bonus) * 100)} % ${stat[af.stat]}` : `${race} n'a ni bonus ni malus ${stat[af.stat]}`;
+    box.add(text(this, 64, top + 284, `Affinité ${af.label.toLowerCase()} : ${why}.`, 26, af.bonus > 0 ? T.green : af.bonus < 0 ? T.redLight : T.parchment, { wordWrap: { width: W - 128 } }));
+    box.add(text(this, 64, top + 360, 'Les deux premiers sorts', 26, T.gold));
+    cls.spells.slice(0, 2).forEach((sp, i) => {
+      const y = top + 400 + i * 100;
+      box.add(this.add.image(102, y + 40, iconKey(sp.id)).setDisplaySize(76, 76));
+      box.add(text(this, 156, y + 4, sp.name, 29));
+      box.add(text(this, 156, y + 38, sp.describe(1), 24, T.dim, { wordWrap: { width: W - 220 }, lineSpacing: -4 }));
+    });
+    box.add(text(this, 64, top + 604, 'À apprendre ensuite', 26, T.gold));
+    cls.spells.slice(2).forEach((sp, i) => box.add(this.add.image(102 + i * 92, top + 680, iconKey(sp.id)).setDisplaySize(76, 76)));
+    box.add(new Button(this, 60, top + 742, 292, 104, () => { this.scene.stop('carte'); this.scene.start('combat', { mode: 'essai', trade }); }, 31).set({ title: 'Essayer', sub: 'sans risque' }));
+    box.add(new Button(this, 368, top + 742, 292, 104, () => this.confirmTrade(trade, chosen), 31).set({ title: 'Choisir', sub: 'définitif', tone: 'red' }));
+    box.add(new Button(this, 210, top + 878, 300, 84, this.close, 28).set({ title: 'Voir les autres', tone: 'dark' }));
+  }
+
+  private confirmTrade(trade: ClassId, chosen: () => void) {
+    this.open?.destroy();
+    const j = travel.journey!;
+    const me = j.party[0];
+    const name = (me.gender === 'f' ? CLASSES[trade].nameF : CLASSES[trade].name).toLowerCase();
+    const stays = MATES.find((m) => m.trade === trade)!.name;
+    const { box, top } = modal(this, 440, `Devenir ${name} ?`);
+    this.open = box;
+    box.add(text(this, W / 2, top + 116, `Ce choix est définitif. ${stays} exerce le même métier et restera au bourg ; les trois autres pourront te rejoindre.`, 28, T.parchment, { align: 'center', wordWrap: { width: W - 150 } }).setOrigin(0.5, 0));
+    box.add(new Button(this, 70, top + 322, 280, 84, () => this.openTrade(trade, chosen), 29).set({ title: 'Pas encore', tone: 'dark' }));
+    box.add(new Button(this, 370, top + 322, 280, 84, () => {
+      learnTrade(me, trade);
+      j.hp[me.id] = maxHpOf(j, me);
+      tradeChosen(j.story!);
+      persistJourney();
+      this.open?.destroy(); this.open = null;
+      chosen();
+    }, 29).set({ title: 'Oui', tone: 'red' }));
   }
 }

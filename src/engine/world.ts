@@ -21,7 +21,7 @@ export type WorldEvent =
 
 export const HERO_SPEED = 5.4;
 const TRAITS: Record<MonsterId, { speed: number; sight: number }> = {
-  loup: { speed: 4.7, sight: 4.5 }, routier: { speed: 4.1, sight: 4.2 }, noye: { speed: 3.3, sight: 3.6 },
+  loup: { speed: 4.7, sight: 4.5 }, routier: { speed: 4.1, sight: 4.2 }, noye: { speed: 3.3, sight: 3.6 }, quintaine: { speed: 0, sight: 0 },
 };
 /** Au-delà de cette distance de son repaire, un monstre renonce. */
 const LEASH = 9;
@@ -49,10 +49,10 @@ export class World {
   /** Répit après un combat ou une fuite, en secondes. */
   grace = 1.5;
 
-  constructor(readonly map: WorldMap, start: Point, defeated: string[], private gathered: string[], private rng: () => number) {
+  constructor(readonly map: WorldMap, start: Point, defeated: string[], private gathered: string[], private rng: () => number, spawns: Spawn[] = SPAWNS) {
     const at = walkable(map, start.x, start.y) ? start : nearestWalkable(map, start, start) ?? start;
     this.hero = { x: at.x, y: at.y, cell: { ...at }, path: [] };
-    this.foes = SPAWNS.filter((s) => !defeated.includes(s.id)).map((spawn) => ({
+    this.foes = spawns.filter((s) => !defeated.includes(s.id)).map((spawn) => ({
       spawn, x: spawn.x, y: spawn.y, cell: { x: spawn.x, y: spawn.y }, path: [], mode: 'errance', timer: this.rng() * 3, stunned: 0,
     }));
   }

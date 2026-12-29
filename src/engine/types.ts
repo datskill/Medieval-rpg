@@ -2,8 +2,10 @@ export type Stat = 'force' | 'adresse' | 'esprit';
 export type Stats = Record<Stat, number>;
 
 export type RaceId = 'humain' | 'nain' | 'geant' | 'lutin' | 'fee';
-export type ClassId = 'sergent' | 'louvetier' | 'herboriste' | 'jongleur';
-export type MonsterId = 'loup' | 'routier' | 'noye';
+/** 'paysan' : le héros avant d'apprendre un métier. */
+export type ClassId = 'paysan' | 'sergent' | 'louvetier' | 'herboriste' | 'jongleur';
+export type MonsterId = 'loup' | 'routier' | 'noye' | 'quintaine';
+export type Gender = 'f' | 'm';
 
 /** Qui le joueur peut désigner pour ce sort. */
 export type Targeting = 'ennemi' | 'allie' | 'autreAllie' | 'allieATerre' | 'soi' | 'ennemis' | 'equipe';
@@ -20,6 +22,8 @@ export interface SpellDef {
 export interface ClassDef {
   id: ClassId;
   name: string;
+  /** Nom au féminin. */
+  nameF: string;
   role: string;
   stat: Stat;
   hp: number;
@@ -40,6 +44,7 @@ export interface RaceDef {
 export interface Hero {
   id: string;
   name: string;
+  gender?: Gender;
   race: RaceId;
   classId: ClassId;
   level: number;
@@ -85,7 +90,7 @@ export interface HeroUnit extends Unit {
 
 export interface Intent {
   name: string;
-  kind: 'coup' | 'zone' | 'rage' | 'garde';
+  kind: 'coup' | 'zone' | 'rage' | 'garde' | 'attente';
   /** Multiplicateur de la puissance. */
   mult: number;
   targetId: string | null;

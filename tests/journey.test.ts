@@ -138,7 +138,7 @@ describe('voyage', () => {
     const j = J.newJourney();
     const s = createCombat(j.party, J.spawnFight(SPAWNS[0]), 1, J.condition(j));
     s.heroes[0].hp = 7; s.heroes[1].hp = 0;
-    J.winFight(j, 'c1', s, seeded(1));
+    J.winFight(j, SPAWNS[0], s, seeded(1));
     expect([j.hp.aubree, j.hp.gaucelm]).toEqual([7, 1]);
     expect(createCombat(j.party, J.spawnFight(SPAWNS[1]), 1, J.condition(j)).heroes[0].hp).toBe(7);
     j.coins = 50;
@@ -169,7 +169,7 @@ export function campaign(bot: Bot, seed: number, maxTrips = 14) {
       while (s.outcome === 'encours' && s.round < 40) { bot(s); endRound(s); }
       fights++;
       if (s.outcome !== 'victoire') { J.loseFight(j); lost = true; break; }
-      J.winFight(j, next.id, s, rng);
+      J.winFight(j, next, s, rng);
       if (j.finished) break;
     }
     trips.push(fights);
@@ -177,7 +177,7 @@ export function campaign(bot: Bot, seed: number, maxTrips = 14) {
       J.buyRations(j, Math.max(0, Math.min(15 - j.rations, j.coins - J.RULES.innPrice)));
       if (J.sleepAtInn(j, 'potage', 'hypocras') === null) J.sleepInStable(j);
     }
-    if (bot === careful) for (const h of j.party) for (const id of BUILD[h.id]) if (h.points) invest(h, id);
+    if (bot === careful) for (const h of j.party) for (const id of BUILD[h.classId]) if (h.points) invest(h, id);
   }
   return { trips, finished: j.finished, coins: j.coins };
 }

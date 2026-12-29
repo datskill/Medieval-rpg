@@ -1,9 +1,13 @@
 import Phaser from 'phaser';
+import { heroKey, npcKey } from '../heroart';
 import { iconKey } from '../icons';
-import { enterRegion, gather } from '../engine/journey';
-import { BUILDINGS, INN_DOOR, ITEMS, MAP_H, MAP_W, NODES, REGIONS, regionAt, walkable, type RegionId } from '../engine/map';
+import { castOf } from '../engine/cast';
+import { enterRegion, gather, recruit } from '../engine/journey';
+import { bridgeClosed, dialogue, finish, goals, npcs, places, storySpawns, talk, type DialogueId, type Npc, type Place } from '../engine/story';
+import type { ClassId } from '../engine/types';
+import { BRIDGE_ROW, BUILDINGS, INN_DOOR, ITEMS, MAP_H, MAP_W, NODES, REGIONS, regionAt, SPAWNS, walkable, type Point, type RegionId, type WorldMap } from '../engine/map';
 import { HERO_SPEED, World, type Foe } from '../engine/world';
-import { CELL, PX, worldMap } from '../mapart';
+import { CELL, closedMap, PX, worldMap } from '../mapart';
 import { persistJourney, travel } from '../store';
 import { C, calm, RES, T, text } from '../ui';
 import type { Hud } from './Hud';
@@ -16,6 +20,15 @@ interface Actor { box: Phaser.GameObjects.Container; sprite: Phaser.GameObjects.
 /** La carte vue du dessus. L'interface vit dans la scène Hud, au-dessus. */
 export class Carte extends Phaser.Scene {
   private world!: World;
+  private map!: WorldMap;
+  /** Personnages présents, et le point d'exclamation au-dessus de ceux à voir. */
+  private people: { npc: Npc; mark: Phaser.GameObjects.Image }[] = [];
+  private spots: { place: Place; img: Phaser.GameObjects.Image }[] = [];
+  private storyLayer: Phaser.GameObjects.GameObject[] = [];
+  /** Personnage vers qui on marche. */
+  private meeting: Npc | null = null;
+  /** Lieu quitté en fuyant : il faut s'en éloigner avant qu'il se déclenche à nouveau. */
+  private hushed: Point | null = null;
   private party: Actor[] = [];
   private foes = new Map<Foe, Actor & { tag: Phaser.GameObjects.Text; alert: Phaser.GameObjects.Text }>();
   /** Arbres et rochers : seuls ceux proches de l'écran sont dessinés. */
@@ -35,11 +48,14 @@ export class Carte extends Phaser.Scene {
 
   private get hud() { return this.scene.get('hud') as Hud; }
 
-  create(data: { fled?: string }) {
+  create(data: { fled?: string; away?: boolean; trade?: ClassId }) {
     const j = travel.journey!;
     this.party = []; this.foes.clear(); this.nodes.clear(); this.keys.clear();
     this.leaving = false; this.saveIn = 3; this.decor = []; this.cullIn = 0;
-    this.world = new World(worldMap(), j.pos, j.trip.defeated, j.trip.gathered, Math.random);
+    this.people = []; this.spots = []; this.storyLayer = []; this.meeting = null;
+    this.map = bridgeClosed(j.story) ? closedMap() : worldMap();
+    this.world = new World(this.map, j.pos, j.trip.defeated, j.trip.gathered, Math.random, j.story ? storySpawns(castOf(j), SPAWNS) : SPAWNS);
+    this.hushed = data.away ? { ...this.world.hero.cell } : null;
     if (data.fled) this.world.fled(data.fled);
     this.region = regionAt(this.world.hero.cell.y);
 
@@ -53,13 +69,15 @@ export class Carte extends Phaser.Scene {
     }
     this.marker = this.add.rectangle(0, 0, 44, 44).setStrokeStyle(5, C.gold).setDepth(-5).setVisible(false);
 
+    if (j.story) this.cast();
+
     const h = this.world.hero;
     // Les suivants sont créés d'abord pour passer derrière la meneuse.
-    j.party.forEach((x) => this.party.push(this.actor(x.id, h.x, h.y, 2.7)));
+    j.party.forEach((x) => this.party.push(this.actor(heroKey(this, x), h.x, h.y, 2.7)));
     this.trail = Array.from({ length: 40 }, (_, i) => {
       // Au départ, les compagnons attendent en file derrière la meneuse, si la place est libre.
       const y = h.y + i * 0.09;
-      return { x: h.x, y: walkable(worldMap(), h.cell.x, Math.ceil(y)) ? y : h.y };
+      return { x: h.x, y: walkable(this.map, h.cell.x, Math.ceil(y)) ? y : h.y };
     });
     for (const f of this.world.foes) {
       const a = this.actor(f.spawn.monsters[0], f.x, f.y, f.spawn.boss ? 3.6 : 2.9);
@@ -79,7 +97,13 @@ export class Carte extends Phaser.Scene {
 
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.aim(p));
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => { if (p.isDown && this.retarget <= 0) this.aim(p); });
-    this.input.keyboard?.on('keydown', (e: KeyboardEvent) => { this.keys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); });
+    this.input.keyboard?.on('keydown', (e: KeyboardEvent) => { 
+      this.keys.add(e.code);
+      if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+      if (e.repeat || !['Space', 'Enter', 'KeyE'].includes(e.code)) return;
+      if (this.hud.talking) this.hud.next();
+      else if (!this.hud.blocked) this.greet(this.nearby());
+    });
     this.input.keyboard?.on('keyup', (e: KeyboardEvent) => this.keys.delete(e.code));
     const save = () => this.save();
     const blur = () => this.keys.clear();
@@ -88,7 +112,10 @@ export class Carte extends Phaser.Scene {
     this.events.once('shutdown', () => { document.removeEventListener('visibilitychange', save); window.removeEventListener('blur', blur); });
 
     this.scene.launch('hud');
-    this.time.delayedCall(60, () => this.hud.announce(REGIONS[this.region].name, REGIONS[this.region].hint));
+    this.time.delayedCall(60, () => {
+      if (!j.story?.queue.length) this.hud.announce(REGIONS[this.region].name, REGIONS[this.region].hint);
+      if (data.trade) this.hud.openTrade(data.trade, () => { this.save(); this.scene.restart({}); });
+    });
   }
 
   private scenery() {
@@ -108,6 +135,99 @@ export class Carte extends Phaser.Scene {
     text(this, (INN_DOOR.x + 1) * CELL, (INN_DOOR.y + 1) * CELL + 18, 'Auberge', 24, T.parchment, { stroke: '#1a1216', strokeThickness: 7 }).setOrigin(0.5).setDepth(1);
   }
 
+  // ---------- Histoire ----------
+
+  /** Pose les personnages, les lieux et la barrière selon l'étape de l'histoire. */
+  private cast() {
+    for (const o of this.storyLayer) { this.tweens.killTweensOf(o); o.destroy(); }
+    this.storyLayer = []; this.people = []; this.spots = [];
+    const c = castOf(travel.journey!);
+    const wanted = goals(c);
+    const isGoal = (p: Point) => wanted.some((w) => w.x === p.x && w.y === p.y);
+    const keep = <O extends Phaser.GameObjects.GameObject>(o: O) => { this.storyLayer.push(o); return o; };
+    const bob = (o: Phaser.GameObjects.Image) => { if (!calm) this.tweens.add({ targets: o, y: o.y - 10, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.inOut' }); return o; };
+    for (const npc of npcs(c)) {
+      const { x, y } = npc.pos;
+      const a = this.actor(npcKey(this, npc.id, c.race), x, y, 2.7);
+      a.box.setDepth(at(y));
+      keep(a.box);
+      keep(text(this, at(x), at(y) + 34, npc.name, 21, T.parchment, { stroke: '#1a1216', strokeThickness: 7 }).setOrigin(0.5).setDepth(at(y) + 1));
+      const mark = keep(bob(this.add.image(at(x), at(y) - 82, 'indice').setScale(3).setDepth(1e5)));
+      mark.setVisible(isGoal(npc.pos));
+      this.people.push({ npc, mark });
+    }
+    for (const place of places(c)) {
+      const key = place.id === 'panier' ? 'panier' : 'indice';
+      const img = keep(bob(this.add.image(at(place.pos.x), at(place.pos.y), key).setScale(3.4).setDepth(at(place.pos.y))));
+      this.spots.push({ place, img });
+    }
+    if (bridgeClosed(c.story)) {
+      const row = this.map.tiles[BRIDGE_ROW];
+      const xs = row.map((_, x) => x).filter((x) => worldMap().tiles[BRIDGE_ROW][x] === 'pont');
+      keep(this.add.image(((xs[0] + xs[xs.length - 1] + 1) / 2) * CELL, (BRIDGE_ROW + 1) * CELL - 6, 'barriere').setOrigin(0.5, 1).setScale(SCALE).setDepth((BRIDGE_ROW + 1) * CELL));
+    }
+  }
+
+  private nearby(): Npc | null {
+    const h = this.world.hero;
+    const list = this.people.map((p) => p.npc).filter((n) => Math.hypot(n.pos.x - h.x, n.pos.y - h.y) < 1.9);
+    return list.sort((a, b) => Math.hypot(a.pos.x - h.x, a.pos.y - h.y) - Math.hypot(b.pos.x - h.x, b.pos.y - h.y))[0] ?? null;
+  }
+
+  private greet(npc: Npc | null) {
+    if (!npc || this.leaving) return;
+    this.meeting = null;
+    this.world.hero.path = [];
+    this.marker.setVisible(false);
+    this.say(talk(npc.id, castOf(travel.journey!)));
+  }
+
+  /** Joue un dialogue, puis applique sa conséquence. */
+  private say(id: DialogueId) {
+    const j = travel.journey!;
+    this.hud.play(dialogue(id, castOf(j)), castOf(j), () => {
+      const out = finish(id, j.story!);
+      if (out?.type === 'rejoint') recruit(j, out.mate);
+      persistJourney();
+      if (out?.type === 'combat') { this.leave('combat', { mode: 'histoire', fight: out.fight }, true); return; }
+      if (out?.type === 'metier') { this.hud.openTrade(out.trade, () => { this.save(); this.scene.restart({}); }); return; }
+      if (out?.type === 'rejoint') {
+        const mate = j.party[j.party.length - 1];
+        // On repart avec le compagnon derrière soi et les bons monstres.
+        this.save();
+        this.scene.restart({});
+        this.hud.welcome = `${mate.name} t'accompagne`;
+        return;
+      }
+      this.cast();
+      this.hud.draw();
+      if (id === 'intro') this.hud.firstHelp();
+    });
+  }
+
+  /** Dialogues en attente, rencontres et lieux à portée. */
+  private tellStory(): boolean {
+    const j = travel.journey!;
+    if (!j.story || this.hud.blocked) return false;
+    if (j.story.queue.length) { this.world.hero.path = []; this.say(j.story.queue[0]); return true; }
+    const h = this.world.hero;
+    if (this.hushed && Math.hypot(h.x - this.hushed.x, h.y - this.hushed.y) > 2.5) this.hushed = null;
+    if (!this.hushed) {
+      const spot = this.spots.find((s) => Math.hypot(s.place.pos.x - h.x, s.place.pos.y - h.y) < 1.1);
+      if (spot) { h.path = []; this.say(spot.place.dialogue); return true; }
+    }
+    if (this.meeting && Math.hypot(this.meeting.pos.x - h.x, this.meeting.pos.y - h.y) < 1.5) { this.greet(this.meeting); return true; }
+    return false;
+  }
+
+  /** Flèches au bord de l'écran vers les objectifs hors champ. */
+  private guide() {
+    const j = travel.journey!;
+    if (!j.story) return;
+    const v = this.cameras.main.worldView;
+    this.hud.arrows(goals(castOf(j)).map((p) => ({ x: at(p.x) - v.x, y: at(p.y) - v.y })));
+  }
+
   private actor(key: string, x: number, y: number, scale: number): Actor {
     const box = this.add.container(at(x), at(y));
     const sprite = this.add.image(0, 14, key).setOrigin(0.5, 0.96).setScale(scale);
@@ -118,7 +238,11 @@ export class Carte extends Phaser.Scene {
   private aim(p: Phaser.Input.Pointer) {
     if (this.leaving || this.hud.blocked) return;
     const w = this.cameras.main.getWorldPoint(p.x, p.y);
-    const goal = this.world.goTo({ x: Math.floor(w.x / CELL), y: Math.floor(w.y / CELL) });
+    const cell = { x: Math.floor(w.x / CELL), y: Math.floor(w.y / CELL) };
+    // Un personnage se touche sur tout son corps, qui dépasse de sa case vers le haut.
+    const met = this.people.find(({ npc: { pos } }) => Math.abs(w.x - at(pos.x)) < 44 && w.y > at(pos.y) - 74 && w.y < at(pos.y) + 46);
+    this.meeting = met?.npc ?? null;
+    const goal = this.world.goTo(met ? met.npc.pos : cell);
     this.retarget = 0.15;
     if (goal) this.marker.setPosition(at(goal.x), at(goal.y)).setVisible(true);
   }
@@ -142,6 +266,7 @@ export class Carte extends Phaser.Scene {
       const dy = k('ArrowDown', 'KeyS') - k('ArrowUp', 'KeyW');
       if (dx || dy) {
         // Le clavier prend la main sur une destination touchée.
+        this.meeting = null;
         if (this.marker.visible) { this.world.stop(); this.marker.setVisible(false); }
         this.world.walk(dx, dy);
       }
@@ -150,9 +275,12 @@ export class Carte extends Phaser.Scene {
         if (e.type === 'auberge') { this.leave('auberge-menu', {}); return; }
         if (e.type === 'recolte') this.collect(e.nodeId);
       }
+      this.tellStory();
+      if (this.leaving) return;
     }
     this.place(dt);
     this.cull(dt);
+    this.guide();
     this.crossRegion();
     this.saveIn -= dt;
     if (this.saveIn <= 0) { this.saveIn = 3; this.save(); }

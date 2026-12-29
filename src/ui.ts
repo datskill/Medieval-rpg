@@ -196,12 +196,23 @@ export const HELP = [
   "Clavier : 1, 2, 3 pour agir, R pour répéter, Entrée pour finir le tour.",
 ];
 
+/** Même aide, quand le combat fait partie d'un voyage. */
+export const ROAD_HELP = HELP.map((l) => (l.startsWith('Une victoire') ? "L'expérience s'accumule. Les niveaux et leurs points de sort se valident en dormant à l'auberge." : l));
+
 export const TRAVEL_HELP = [
   "Touche ou clique l'endroit où aller. Au clavier : ZQSD ou les flèches.",
   'Les monstres te poursuivent si tu passes trop près, mais tu peux les semer. Le contact lance le combat.',
   "Les blessures restent d'un combat à l'autre. Mange ou bivouaque pour tenir plus longtemps.",
   "La fatigue réduit les PV maximum. Seule une nuit au bourg la remet à zéro, valide les niveaux et ramène monstres et plantes.",
   "Le but : vaincre ce qui hante la rivière, tout au nord.",
+];
+
+export const STORY_HELP = [
+  "Touche ou clique l'endroit où aller. Au clavier : ZQSD ou les flèches.",
+  "Pour parler, touche la personne, ou approche-toi et appuie sur Espace. Une étoile dorée signale qui voir et où aller.",
+  "L'objectif est affiché en haut : touche-le pour ouvrir le journal.",
+  "Les blessures restent d'un combat à l'autre. Mange, bivouaque, ou dors à l'auberge pour valider tes niveaux.",
+  'Les monstres te poursuivent si tu passes trop près, mais tu peux les semer.',
 ];
 
 export function helpModal(scene: Phaser.Scene, onClose?: () => void, lines = HELP) {

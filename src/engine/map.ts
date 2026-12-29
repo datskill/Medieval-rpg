@@ -18,18 +18,23 @@ export const REGIONS: Record<RegionId, { name: string; hint: string }> = {
 export const regionAt = (y: number): RegionId => (y >= 44 ? 'bourg' : y >= 34 ? 'chemin' : y >= 17 ? 'foret' : 'riviere');
 
 export interface Point { x: number; y: number }
-export interface Building extends Point { kind: 'auberge' | 'maison' | 'chapelle' | 'puits'; w: number; h: number }
+export interface Building extends Point { kind: 'auberge' | 'maison' | 'chapelle' | 'puits' | 'ferme'; w: number; h: number }
 export const BUILDINGS: Building[] = [
   { kind: 'auberge', x: 22, y: 46, w: 6, h: 4 },
   { kind: 'maison', x: 12, y: 46, w: 4, h: 3 },
   { kind: 'maison', x: 7, y: 50, w: 4, h: 3 },
   { kind: 'maison', x: 30, y: 51, w: 4, h: 3 },
   { kind: 'chapelle', x: 12, y: 52, w: 4, h: 4 },
+  { kind: 'ferme', x: 30, y: 41, w: 4, h: 3 },
   { kind: 'puits', x: 18, y: 50, w: 1, h: 1 },
 ];
 /** Seuil de l'auberge : marcher dessus fait entrer. */
 export const INN_DOOR: Point = { x: 24, y: 49 };
 export const START: Point = { x: 24, y: 51 };
+/** Devant la ferme familiale, où commence l'histoire. */
+export const FARM: Point = { x: 31, y: 45 };
+/** Rangée du pont barrée tant que l'histoire l'exige. */
+export const BRIDGE_ROW = 9;
 
 export type ItemId = 'sauge' | 'racine' | 'vase' | 'fer' | 'peau' | 'croc' | 'etoffe' | 'perle';
 export const ITEMS: Record<ItemId, { name: string; text: string }> = {
@@ -66,6 +71,12 @@ export const SPAWNS: Spawn[] = [
   { id: 'r3', x: 28, y: 5, title: 'Les captifs', monsters: ['routier', 'noye'], level: 6 },
   { id: 'r4', x: 9, y: 5, title: 'Le camp des routiers', monsters: ['routier', 'loup', 'routier'], level: 7 },
   { id: 'boss', x: 20, y: 3, title: 'Ce que la rivière a rendu', monsters: ['noye', 'noye', 'routier'], level: 8, boss: true },
+];
+
+/** Personnages et lieux de l'histoire, voir story.ts. Gardés libres d'obstacles. */
+export const STORY_SPOTS: Point[] = [
+  { x: 29, y: 45 }, { x: 18, y: 52 }, { x: 23, y: 44 }, { x: 11, y: 50 }, { x: 28, y: 52 }, { x: 26, y: 51 },
+  { x: 26, y: 34 }, { x: 14, y: 38 }, { x: 12, y: 30 }, { x: 25, y: 28 }, { x: 31, y: 32 }, { x: 19, y: 20 },
 ];
 
 export interface WorldMap { tiles: Tile[][] }
@@ -136,10 +147,12 @@ export function buildMap(): WorldMap {
   SPAWNS.forEach((s) => clear(s, s.boss ? 3 : 2));
   NODES.forEach((n) => { clear(n, 1); if (t[n.y][n.x] === 'eau') t[n.y][n.x] = 'terre'; });
   clear(START, 2);
+  clear(FARM, 2);
+  STORY_SPOTS.forEach((p) => clear(p, 1));
   const m: WorldMap = { tiles: t };
 
   // Un passage jusqu'à chaque point d'intérêt resté isolé.
-  for (const p of [...SPAWNS, ...NODES]) {
+  for (const p of [...SPAWNS, ...NODES, ...STORY_SPOTS]) {
     if (findPath(m, START, p)) continue;
     let { x, y } = p;
     while (!findPath(m, START, { x, y })) {
@@ -148,6 +161,11 @@ export function buildMap(): WorldMap {
     }
   }
   return m;
+}
+
+/** Copie de la carte où le pont est barré. */
+export function closeBridge(m: WorldMap): WorldMap {
+  return { tiles: m.tiles.map((row, y) => (y === BRIDGE_ROW ? row.map((t) => (t === 'pont' ? 'cloture' : t)) : row)) };
 }
 
 const DIRS: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];

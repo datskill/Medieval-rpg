@@ -5,7 +5,7 @@ import Phaser from 'phaser';
  * rectangles [x, y, l, h, couleur] sur une grille de 24 x 24, cernée d'encre.
  * Pour les remplacer : charger une image sous la même clé de texture.
  */
-type R = [number, number, number, number, string];
+export type R = [number, number, number, number, string];
 const INK = '#1a1216';
 const SKIN = '#e3a981', SKIN_D = '#bd7a58';
 
@@ -58,6 +58,11 @@ const SPRITES: Record<string, R[]> = {
     [17, 12, 3, 6, '#4a3d52'], [18, 17, 2, 2, '#c98f6b'],
     [3, 12, 4, 3, '#4a3d52'], [2, 13, 2, 3, '#c98f6b'], [2, 1, 2, 12, '#cfd4d8'], [2, 1, 1, 12, '#f0f3f5'], [0, 13, 6, 1, '#d0a13e'], [2, 16, 2, 2, '#6b4427'],
   ],
+  quintaine: [
+    [11, 3, 3, 19, '#7a5230'], [11, 3, 1, 19, '#a5743f'], [6, 21, 13, 2, '#5c3a22'], [8, 19, 9, 2, '#7a5230'],
+    [3, 9, 18, 2, '#a5743f'], [3, 10, 18, 1, '#5c3a22'], [9, 1, 7, 7, '#c9b48c'], [9, 1, 7, 1, '#e8d9b0'], [10, 3, 2, 2, '#5c3a22'], [13, 3, 2, 2, '#5c3a22'], [11, 6, 3, 1, '#5c3a22'],
+    [1, 6, 5, 8, '#c8402a'], [1, 6, 5, 1, '#e8b53a'], [3, 7, 1, 6, '#e8b53a'], [20, 11, 1, 3, '#cfb98a'], [18, 14, 5, 6, '#b39a68'], [18, 14, 5, 1, '#d6c08e'], [19, 17, 2, 1, '#8c7748'],
+  ],
   noye: [
     [8, 3, 8, 8, '#7fa79a'], [7, 2, 10, 3, '#2f4a3a'], [6, 4, 2, 9, '#2f4a3a'], [15, 4, 2, 7, '#3d5f45'], [10, 5, 1, 8, '#3d5f45'],
     [9, 6, 2, 2, '#0f2226'], [13, 6, 2, 2, '#0f2226'], [9, 6, 1, 1, '#d7f58a'], [13, 6, 1, 1, '#d7f58a'], [11, 9, 4, 2, '#1c2f30'], [12, 9, 1, 1, '#cfe0d2'],
@@ -76,15 +81,18 @@ export function canvas(scene: Phaser.Scene, key: string, w: number, h: number, d
   tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
 }
 
+/** Peint une liste de rectangles, cernée d'encre. */
+export function paintSprite(c: CanvasRenderingContext2D, rects: R[]) {
+  for (const [dx, dy] of [[0, 1], [2, 1], [1, 0], [1, 2]]) {
+    c.fillStyle = INK;
+    for (const [x, y, w, h] of rects) c.fillRect(x + dx, y + dy, w, h);
+  }
+  for (const [x, y, w, h, col] of rects) { c.fillStyle = col; c.fillRect(x + 1, y + 1, w, h); }
+}
+
 export function makeTextures(scene: Phaser.Scene) {
   for (const [key, rects] of Object.entries(SPRITES)) {
-    canvas(scene, key, 26, 26, (c) => {
-      for (const [dx, dy] of [[0, 1], [2, 1], [1, 0], [1, 2]]) {
-        c.fillStyle = INK;
-        for (const [x, y, w, h] of rects) c.fillRect(x + dx, y + dy, w, h);
-      }
-      for (const [x, y, w, h, col] of rects) { c.fillStyle = col; c.fillRect(x + 1, y + 1, w, h); }
-    });
+    canvas(scene, key, 26, 26, (c) => paintSprite(c, rects));
   }
   canvas(scene, 'riviere', 120, 96, drawRiver);
   canvas(scene, 'foret', 120, 96, drawForest);

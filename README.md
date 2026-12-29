@@ -15,7 +15,7 @@ Un paysan devient quelqu'un grâce à un métier, dans une France du XIIIe sièc
 
 ## État du projet
 
-Étape 3 de la feuille de route : le prototype d'exploration. Une carte en quatre régions, treize groupes de monstres, l'auberge, la fatigue, le sac et le coffre. Les dix combats de l'étape 2 restent accessibles depuis le titre.
+Étape 4 de la feuille de route : le chapitre 1, en trois lots. Le premier est jouable : création du héros, prologue, choix du métier, trois compagnons à convaincre et leurs enquêtes. Les prototypes de combat et d'exploration restent accessibles depuis le titre.
 
 Règles, chapitre 1 et feuille de route : [docs/conception.md](docs/conception.md)
 
@@ -36,9 +36,10 @@ npm run build    # un seul fichier : dist/index.html
   - `progression.ts` : niveaux et points de sort
   - `map.ts` : carte, monstres et plantes placés dessus, recherche de chemin
   - `world.ts` : déplacement de l'équipe et comportement des monstres
+  - `story.ts` : étapes, personnages et dialogues du chapitre 1
   - `journey.ts` : fatigue, repos, expérience, sac et coffre
-- `src/scenes` : titre, carte, auberge et combat, avec [Phaser](https://phaser.io)
-- `src/art.ts`, `src/mapart.ts` et `src/icons.ts` : sprites, décors et icônes provisoires, dessinés par le code
-- `tests` : tests des règles, et simulation des combats et de sorties entières par deux joueurs automatiques
+- `src/scenes` : titre, création du héros, carte, auberge et combat, avec [Phaser](https://phaser.io)
+- `src/art.ts`, `src/heroart.ts`, `src/mapart.ts` et `src/icons.ts` : sprites, décors et icônes provisoires, dessinés par le code
+- `tests` : tests des règles, et simulation des combats et de sorties entières par deux joueurs automatiques, et le chapitre joué avec chaque race, métier et ordre de compagnons
 
 La partie est sauvegardée dans le navigateur. Police : Jersey 15 (licence OFL).

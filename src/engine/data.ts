@@ -1,4 +1,4 @@
-import type { ClassDef, ClassId, MonsterId, RaceDef, RaceId, SpellDef, Status } from './types';
+import type { ClassDef, ClassId, Hero, MonsterId, RaceDef, RaceId, SpellDef, Status } from './types';
 
 export const MAX_LEVEL = 8;
 export const MAX_RANK = 3;
@@ -17,6 +17,7 @@ export function spellCooldown(spell: Pick<SpellDef, 'cooldown'>, rank: number): 
 
 /** Valeurs de base des sorts, à régler pendant les tests. */
 export const V = {
+  caillou: 1.6, seProteger: 0.5,
   mur: 0.5, bouclier: 0.7, riposte: 0.6, ligne: 0.35,
   epieu: 1.7, piege: 1.7, chien: 0.7, marque: 0.3, miseAMort: 1.4, battue: 0.95,
   cataplasme: 1.9, tisane: 0.65, belladone: 0.75, ecorce: 0.3, sels: 0.3,
@@ -33,9 +34,17 @@ function spell(
 }
 
 export const CLASSES: Record<ClassId, ClassDef> = {
+  paysan: {
+    id: 'paysan', name: 'Paysan', nameF: 'Paysanne', role: 'Sans métier', stat: 'force', hp: 46, attack: 'Coup de fourche',
+    description: 'Deux bras, une fourche, et personne pour dire comment on se bat.',
+    spells: [
+      spell('caillou', 'Jet de caillou', 2, 'ennemi', (m) => `Dégâts x${num(V.caillou * m)} sur une cible`),
+      spell('garde', 'Se protéger', 1, 'soi', (m) => `Subit ${pct(V.seProteger * m)} de dégâts en moins ce tour`),
+    ],
+  },
   sergent: {
-    id: 'sergent', name: "Sergent d'armes", role: 'Tank', stat: 'force', hp: 62, attack: 'Coup de masse',
-    description: "Il n'a pas de blason, seulement un bouclier et l'habitude de rester debout.",
+    id: 'sergent', name: "Sergent d'armes", nameF: "Sergente d'armes", role: 'Tank', stat: 'force', hp: 62, attack: 'Coup de masse',
+    description: "Pas de blason, seulement un bouclier et l'habitude de rester debout.",
     spells: [
       spell('provocation', 'Provocation', 2, 'soi', (_m, r) => `Tous les ennemis le ciblent ce tour${r >= 2 ? ', et il subit 20 % de dégâts en moins' : ''}`),
       spell('mur', 'Mur de bois', 1, 'soi', (m) => `Subit ${pct(V.mur * m)} de dégâts en moins ce tour`),
@@ -46,8 +55,8 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     ],
   },
   louvetier: {
-    id: 'louvetier', name: 'Louvetier', role: 'DPS', stat: 'adresse', hp: 44, attack: 'Coup de couteau',
-    description: "On le paie pour les loups. Il a cessé de dire ce qu'il chasse d'autre.",
+    id: 'louvetier', name: 'Louvetier', nameF: 'Louvetière', role: 'DPS', stat: 'adresse', hp: 44, attack: 'Coup de couteau',
+    description: "On est payé pour les loups. Personne ne demande ce qu'on chasse d'autre.",
     spells: [
       spell('epieu', "Coup d'épieu", 1, 'ennemi', (m) => `Dégâts x${num(V.epieu * m)} sur une cible`),
       spell('piege', 'Piège à loup', 2, 'soi', (m) => `Dégâts x${num(V.piege * m)} au prochain ennemi qui attaque`),
@@ -58,8 +67,8 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     ],
   },
   herboriste: {
-    id: 'herboriste', name: 'Herboriste', role: 'Soigneur', stat: 'esprit', hp: 40, attack: 'Coup de serpe',
-    description: 'Tout ce qui pousse guérit ou tue. Elle sait doser.',
+    id: 'herboriste', name: 'Herboriste', nameF: 'Herboriste', role: 'Soigneur', stat: 'esprit', hp: 40, attack: 'Coup de serpe',
+    description: 'Tout ce qui pousse guérit ou tue. Il suffit de savoir doser.',
     spells: [
       spell('cataplasme', 'Cataplasme', 1, 'allie', (m) => `Soigne un allié (x${num(V.cataplasme * m)})`),
       spell('tisane', 'Tisane', 3, 'equipe', (m) => `Soigne l'équipe (x${num(V.tisane * m)}) pendant 3 tours`),
@@ -70,8 +79,8 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     ],
   },
   jongleur: {
-    id: 'jongleur', name: 'Jongleur', role: 'Soutien', stat: 'adresse', hp: 44, attack: 'Lancer de balle',
-    description: 'Il fait rire les seigneurs et trébucher leurs gardes.',
+    id: 'jongleur', name: 'Jongleur', nameF: 'Jongleuse', role: 'Soutien', stat: 'adresse', hp: 44, attack: 'Lancer de balle',
+    description: "L'art de faire rire les seigneurs et trébucher leurs gardes.",
     spells: [
       spell('chant', 'Chant de marche', 3, 'equipe', (m) => `L'équipe inflige ${pct(V.chant * m)} de dégâts en plus, 2 tours`),
       spell('moquerie', 'Moquerie', 2, 'ennemi', (m) => `Un ennemi inflige ${pct(V.moquerie * m)} de dégâts en moins, 2 tours`),
@@ -83,12 +92,16 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   },
 };
 
+/** Les métiers qu'on peut apprendre. */
+export const TRADES: ClassId[] = ['sergent', 'louvetier', 'herboriste', 'jongleur'];
+export const className = (h: Pick<Hero, 'classId' | 'gender'>) => (h.gender === 'f' ? CLASSES[h.classId].nameF : CLASSES[h.classId].name);
+
 export const RACES: Record<RaceId, RaceDef> = {
-  humain: { id: 'humain', name: 'Humain', bonus: { force: 0, adresse: 0, esprit: 0 }, hpBonus: 0, description: 'Ni le plus fort, ni le plus habile, mais il apprend vite.' },
-  nain: { id: 'nain', name: 'Nain', bonus: { force: 0.1, adresse: 0.1, esprit: -0.2 }, hpBonus: 0, description: 'Il se fie au fer, à la roche et à son flair.' },
-  geant: { id: 'geant', name: 'Sang-de-géant', bonus: { force: 0.2, adresse: -0.1, esprit: -0.1 }, hpBonus: 0.1, description: 'Son aïeul enjambait les rivières.' },
-  lutin: { id: 'lutin', name: 'Lutin', bonus: { force: -0.2, adresse: 0.2, esprit: 0 }, hpBonus: 0, description: "Petit, vif, et toujours là où on ne l'attend pas." },
-  fee: { id: 'fee', name: 'Sang-fée', bonus: { force: -0.1, adresse: -0.1, esprit: 0.2 }, hpBonus: 0, description: 'Il voit ce que les autres devinent.' },
+  humain: { id: 'humain', name: 'Humain', bonus: { force: 0, adresse: 0, esprit: 0 }, hpBonus: 0, description: 'Ni la plus grande force, ni les doigts les plus habiles, mais on apprend vite.' },
+  nain: { id: 'nain', name: 'Nain', bonus: { force: 0.1, adresse: 0.1, esprit: -0.2 }, hpBonus: 0, description: 'Un peuple qui se fie au fer, à la roche et à son flair.' },
+  geant: { id: 'geant', name: 'Sang-de-géant', bonus: { force: 0.2, adresse: -0.1, esprit: -0.1 }, hpBonus: 0.1, description: 'On raconte que ses aïeux enjambaient les rivières.' },
+  lutin: { id: 'lutin', name: 'Lutin', bonus: { force: -0.2, adresse: 0.2, esprit: 0 }, hpBonus: 0, description: "Un petit peuple vif, toujours là où on ne l'attend pas." },
+  fee: { id: 'fee', name: 'Sang-fée', bonus: { force: -0.1, adresse: -0.1, esprit: 0.2 }, hpBonus: 0, description: "Une ancêtre venue de l'eau, et le don de voir ce que les autres devinent." },
 };
 
 export function findSpell(id: string): SpellDef {
@@ -109,6 +122,7 @@ export interface MonsterDef {
 export const MONSTERS: Record<MonsterId, MonsterDef> = {
   loup: { id: 'loup', name: 'Loup maigre', hp: 34, power: 8, hint: 'Vise le plus blessé et excite la meute.' },
   routier: { id: 'routier', name: 'Routier', hp: 52, power: 10, hint: 'Se met en garde, puis frappe très fort.' },
+  quintaine: { id: 'quintaine', name: 'Quintaine', hp: 58, power: 7, hint: "Un mannequin d'entraînement. Frappe-le, il tourne et te rend le coup." },
   noye: { id: 'noye', name: 'Noyé', hp: 60, power: 9, hint: "Empoisonne et noie toute l'équipe sous la vase." },
 };
 

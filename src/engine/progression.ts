@@ -1,21 +1,21 @@
 import { CLASSES, ENCOUNTERS, MAX_LEVEL, MAX_RANK, RACES } from './data';
-import type { ClassId, Hero, RaceId, Stat, Stats } from './types';
+import type { ClassId, Gender, Hero, RaceId, Stat, Stats } from './types';
 
 const BASE_MAIN = 10;
 const BASE_OTHER = 6;
 
-export function createHero(id: string, name: string, race: RaceId, classId: ClassId): Hero {
+export function createHero(id: string, name: string, race: RaceId, classId: ClassId, gender?: Gender): Hero {
   const [a, b] = CLASSES[classId].spells;
-  return { id, name, race, classId, level: 1, points: 0, ranks: { [a.id]: 1, [b.id]: 1 }, slots: [a.id, b.id] };
+  return { id, name, gender, race, classId, level: 1, points: 0, ranks: { [a.id]: 1, [b.id]: 1 }, slots: [a.id, b.id] };
 }
 
 /** Les quatre compagnons du chapitre 1. */
 export function createParty(): Hero[] {
   return [
-    createHero('aubree', 'Aubrée', 'geant', 'sergent'),
-    createHero('gaucelm', 'Gaucelm', 'nain', 'louvetier'),
-    createHero('melisende', 'Mélisende', 'fee', 'herboriste'),
-    createHero('peirol', 'Peirol', 'lutin', 'jongleur'),
+    createHero('aubree', 'Aubrée', 'geant', 'sergent', 'f'),
+    createHero('gaucelm', 'Gaucelm', 'nain', 'louvetier', 'm'),
+    createHero('melisende', 'Mélisende', 'fee', 'herboriste', 'f'),
+    createHero('peirol', 'Peirol', 'lutin', 'jongleur', 'm'),
   ];
 }
 
@@ -69,6 +69,12 @@ export function respec(hero: Hero): void {
   hero.points = hero.level - 1;
   hero.ranks = { [a.id]: 1, [b.id]: 1 };
   hero.slots = [a.id, b.id];
+}
+
+/** Apprend un métier : les points déjà gagnés sont rendus. */
+export function learnTrade(hero: Hero, classId: ClassId): void {
+  hero.classId = classId;
+  respec(hero);
 }
 
 /** Met un sort connu dans un emplacement ; échange si le sort est déjà dans l'autre. */

@@ -272,6 +272,27 @@ Languedoc, vers 1230. La croisade contre les Albigeois vient de finir, et des ho
 
 La sœur est retrouvée vivante, sans souvenir et changée. Ce mystère ouvre le fil rouge du chapitre 2.
 
+### Le héros
+
+- **Création :** nom libre, apparence homme ou femme sans effet sur les statistiques, et race. Il commence paysan, avec une fourche et deux gestes simples.
+- **Métier :** quatre personnes du bourg l’enseignent. Chaque métier peut s’essayer sans risque avant le choix définitif.
+- **Tenue :** elle change avec le métier.
+
+### Les trois enquêtes
+
+Le joueur choisit l’ordre, une enquête à la fois. Le compagnon l’accompagne dès qu’il accepte, donc les combats se jouent à deux, puis trois, puis quatre. Leur difficulté suit la taille de l’équipe.
+
+| Compagnon | Enquête | Indice |
+| --- | --- | --- |
+| Aubrée | Un garde disparu à l’ouest des champs | Il a été ligoté : un drac ne fait pas de nœuds |
+| Gaucelm | Des traces trop belles dans la forêt | Les empreintes sont sculptées dans du bois |
+| Mélisende | Une fleur de rivière au cœur de la forêt | Personne ne l’a plantée |
+| Peirol | Des routiers trop riches | Ils parlent d’une mine où il manque des bras |
+
+### Dialogues
+
+Deux ou trois bulles à la fois, toujours passables. Certaines réponses changent le ton de l’échange, jamais la suite de l’histoire.
+
 ### Quêtes secondaires du chapitre
 
 - **Le sel du passeur** (livrer) : le passeur paie pour ne plus traverser la nuit.
@@ -339,6 +360,12 @@ Chaque étape doit passer son critère avant de lancer la suivante.
 | 6. Profondeur | Spécialisations, 4 classes restantes, raretés hautes | Chaque classe est utile |
 | 7. Nouvelles régions | Provence et sa Tarasque, Poitou et Mélusine | Un chapitre par région |
 | 8. Domaine | Épilogue du petit seigneur |  |
+
+L’étape 4 se fait en trois lots jouables :
+
+1. **Le héros et l’histoire :** création, prologue, métier, compagnons, jusqu’aux gardes de la mine.
+2. **Le bourg vivant :** équipement, raretés, marché, forge et herboristerie.
+3. **La fin du chapitre :** la mine, le drac, les quêtes secondaires et l’équilibrage.
 
 ## Points à trancher
 
