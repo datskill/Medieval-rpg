@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { canvas, noise } from './art';
-import { buildMap, MAP_H, MAP_W, regionAt, type Tile, type WorldMap } from './engine/map';
+import { buildMap, closeBridge, MAP_H, MAP_W, regionAt, type Tile, type WorldMap } from './engine/map';
 
 /** Pixels par case dans les textures, et à l'écran. */
 export const PX = 16;
@@ -8,6 +8,9 @@ export const CELL = 64;
 
 let cached: WorldMap | null = null;
 export const worldMap = () => (cached ??= buildMap());
+let closed: WorldMap | null = null;
+/** Même carte, pont barré. */
+export const closedMap = () => (closed ??= closeBridge(worldMap()));
 
 export function makeMapTextures(scene: Phaser.Scene) {
   canvas(scene, 'sol', MAP_W * PX, MAP_H * PX, drawGround);
@@ -21,6 +24,22 @@ export function makeMapTextures(scene: Phaser.Scene) {
   canvas(scene, 'auberge-carte', 100, 86, (c) => house(c, 100, 86, '#a5402a', true));
   canvas(scene, 'maison-0', 68, 66, (c) => house(c, 68, 66, '#b98a3e', false));
   canvas(scene, 'maison-1', 68, 66, (c) => house(c, 68, 66, '#7d5a3c', false));
+  canvas(scene, 'ferme', 68, 60, (c) => house(c, 68, 60, '#c9a24a', false));
+  canvas(scene, 'barriere', 36, 18, (c) => {
+    const r = pen(c);
+    r(0, 3, 36, 12, INK); r(1, 4, 34, 4, '#a5743f'); r(1, 10, 34, 4, '#8a5a34');
+    for (const x of [3, 16, 29]) { r(x - 1, 0, 6, 18, INK); r(x, 1, 4, 16, '#6b4427'); r(x, 1, 1, 16, '#a5743f'); }
+    r(12, 6, 13, 6, INK); r(13, 7, 11, 4, '#c8402a');
+  });
+  canvas(scene, 'panier', 18, 14, (c) => {
+    const r = pen(c);
+    r(1, 4, 13, 9, INK); r(2, 5, 11, 7, '#a5743f'); r(2, 7, 11, 1, '#7a5230'); r(2, 10, 11, 1, '#7a5230'); r(12, 3, 3, 10, INK); r(13, 4, 1, 8, '#5c3a22');
+    r(14, 9, 4, 2, '#e2bb4e'); r(15, 6, 3, 1, '#e2bb4e'); r(14, 12, 3, 1, '#f3d576');
+  });
+  canvas(scene, 'indice', 12, 12, (c) => {
+    const r = pen(c);
+    r(4, 0, 4, 12, INK); r(0, 4, 12, 4, INK); r(2, 2, 8, 8, INK); r(5, 1, 2, 10, '#f2c14a'); r(1, 5, 10, 2, '#f2c14a'); r(3, 3, 6, 6, '#f2c14a'); r(5, 5, 2, 2, '#ffffff');
+  });
   canvas(scene, 'chapelle', 68, 100, chapel);
   canvas(scene, 'puits', 22, 26, (c) => {
     const r = pen(c);

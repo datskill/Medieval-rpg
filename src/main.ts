@@ -4,6 +4,7 @@ import { makeTextures } from './art';
 import { makeIcons } from './icons';
 import { Camp } from './scenes/Camp';
 import { Carte } from './scenes/Carte';
+import { Creation } from './scenes/Creation';
 import { Hud } from './scenes/Hud';
 import { InnMenu } from './scenes/InnMenu';
 import { Titre } from './scenes/Titre';
@@ -33,7 +34,7 @@ async function start() {
     banner: false,
     audio: { noAudio: true },
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-    scene: [Boot, Titre, Carte, InnMenu, Camp, Combat, Hud],
+    scene: [Boot, Titre, Creation, Carte, InnMenu, Camp, Combat, Hud],
   });
   if (import.meta.env.DEV) Object.assign(window, { jeu: game });
 }

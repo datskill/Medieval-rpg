@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { heroKey } from '../heroart';
 import { iconKey } from '../icons';
 import {
   buyRations, DISHES, DRINKS, maxHpOf, moveItem, pendingLevels, RULES, sleepAtInn, sleepInStable, storeAll, type Dish, type Drink,
@@ -45,7 +46,7 @@ export class InnMenu extends Phaser.Scene {
     frame(g, 20, 336, W - 40, 236, C.panel, C.ink);
     j.party.forEach((h, i) => {
       const x = 104 + i * 170;
-      put(this.add.image(x, 408, h.id).setScale(4.4));
+      put(this.add.image(x, 408, heroKey(this, h)).setScale(4.4));
       put(text(this, x, 468, h.name, 25).setOrigin(0.5, 0));
       put(hpBar(this, g, x - 66, 508, 132, j.hp[h.id], maxHpOf(j, h), heroMaxHp(h)));
     });

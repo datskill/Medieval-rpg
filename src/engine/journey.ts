@@ -1,7 +1,8 @@
 import { MONSTERS, RACES, CLASSES, MAX_LEVEL } from './data';
-import { ITEMS, NODES, regionAt, SPAWNS, START, type ItemId, type Point, type RegionId, type Spawn } from './map';
-import { createParty, heroMaxHp, levelUp } from './progression';
-import type { CombatState, Fight, Hero, MonsterId, PartyCondition } from './types';
+import { FARM, ITEMS, NODES, regionAt, START, type ItemId, type Point, type RegionId, type Spawn } from './map';
+import { createHero, createParty, heroMaxHp, levelUp } from './progression';
+import { isValidStory, newStory, type Story } from './story';
+import type { CombatState, Fight, Gender, Hero, MonsterId, PartyCondition, RaceId } from './types';
 
 /** Réglages du voyage, à ajuster pendant les tests. */
 export const RULES = {
@@ -40,12 +41,13 @@ export interface Journey {
   trip: { meals: number; camped: boolean; regions: RegionId[]; defeated: string[]; gathered: string[]; fights: number };
   nights: number;
   finished: boolean;
+  /** Absent en exploration libre. */
+  story?: Story;
 }
 
 const freshTrip = (): Journey['trip'] => ({ meals: 0, camped: false, regions: ['bourg'], defeated: [], gathered: [], fights: 0 });
 
-export function newJourney(): Journey {
-  const party = createParty();
+export function newJourney(party = createParty()): Journey {
   return {
     version: 1, party, xp: 0, coins: RULES.startCoins, rations: RULES.startRations, fatigue: 0,
     hp: Object.fromEntries(party.map((h) => [h.id, heroMaxHp(h)])),
@@ -53,12 +55,28 @@ export function newJourney(): Journey {
   };
 }
 
+/** Nouvelle partie du chapitre 1 : un héros seul, sans métier, devant la ferme. */
+export function newChapter(name: string, race: RaceId, gender: Gender): Journey {
+  const j = newJourney([createHero('heros', name, race, 'paysan', gender)]);
+  return { ...j, coins: 8, rations: 6, pos: { ...FARM }, story: newStory() };
+}
+
+/** Un compagnon rejoint l'équipe, au niveau du héros et en pleine forme. */
+export function recruit(j: Journey, id: string) {
+  const mate = createParty().find((h) => h.id === id);
+  if (!mate || j.party.some((h) => h.id === id) || j.party.length >= 4) return;
+  while (mate.level < j.party[0].level) levelUp(mate);
+  j.party.push(mate);
+  j.hp[id] = maxHpOf(j, mate);
+}
+
 export function isValidJourney(x: unknown): x is Journey {
   const j = x as Journey;
   const nums = [j?.xp, j?.coins, j?.rations, j?.fatigue, j?.nights, j?.pos?.x, j?.pos?.y];
   return !!j && j.version === 1 && nums.every((n) => Number.isFinite(n)) && !!j.bag && !!j.chest && !!j.hp && !!j.trip
     && Array.isArray(j.trip.defeated) && Array.isArray(j.trip.gathered) && Array.isArray(j.trip.regions)
-    && Array.isArray(j.party) && j.party.length === 4
+    && Array.isArray(j.party) && j.party.length >= 1 && j.party.length <= 4
+    && (!j.story || isValidStory(j.story))
     && j.party.every((h) => !!CLASSES[h?.classId] && !!RACES[h.race] && h.level >= 1 && h.level <= MAX_LEVEL
       && Array.isArray(h.slots) && h.slots.every((id) => !!h.ranks?.[id]));
 }
@@ -211,18 +229,24 @@ export function gather(j: Journey, nodeId: string, rng: () => number): { item: I
 
 /** Réglage par composition : un adversaire seul doit être plus coriace. */
 const GROUPS: Record<string, [hp: number, power: number]> = {
-  'loup,loup': [1.6, 1.15], routier: [2.5, 1.7], 'loup,loup,loup': [1.5, 1.15], noye: [2.8, 1.7], 'routier,loup': [1.75, 1.45],
+  loup: [2, 1.3], quintaine: [1, 1], 'loup,loup': [1.6, 1.15], routier: [2.5, 1.7], 'loup,loup,loup': [1.5, 1.15], noye: [2.8, 1.7], 'routier,loup': [1.75, 1.45],
   'routier,routier': [1.65, 1.5], 'noye,loup,loup': [1.5, 1.25], 'routier,noye': [1.7, 1.4], 'routier,loup,routier': [1.5, 1.3],
   'noye,noye,routier': [1.6, 1.35],
 };
-export function spawnFight(s: Spawn): Fight {
-  const [hp, power] = GROUPS[s.monsters.join(',')];
+/** Une petite équipe affronte des monstres moins robustes. */
+const PARTY_SCALE: Record<number, [hp: number, power: number]> = { 1: [0.34, 0.7], 2: [0.47, 0.95], 3: [0.74, 1.02], 4: [1, 1] };
+
+export function spawnFight(s: Spawn, partySize = 4): Fight {
+  const base = GROUPS[s.monsters.join(',')];
+  const scale = PARTY_SCALE[partySize];
+  const hp = base[0] * scale[0], power = base[1] * scale[1];
   return { title: s.title, monsters: s.monsters, hp: hp * (1 + 0.13 * (s.level - 1)), power: power * (1 + 0.1 * (s.level - 1)) };
 }
 
 const LOOT: Record<MonsterId, { items: [ItemId, number][]; coins: [number, number]; xp: number }> = {
   loup: { items: [['peau', 0.6], ['croc', 0.4]], coins: [0, 1], xp: 9 },
   routier: { items: [['etoffe', 0.8]], coins: [3, 7], xp: 18 },
+  quintaine: { items: [], coins: [0, 0], xp: 0 },
   noye: { items: [['vase', 0.5], ['perle', 0.35]], coins: [1, 3], xp: 20 },
 };
 
@@ -233,12 +257,14 @@ function settle(j: Journey, s: CombatState) {
   j.trip.fights++;
 }
 
-export function winFight(j: Journey, spawnId: string, s: CombatState, rng: () => number): Reward {
-  const spawn = SPAWNS.find((x) => x.id === spawnId)!;
+/** Un humain dans l'équipe : +10 % d'expérience. */
+export const xpGain = (j: Journey, xp: number) => Math.round(xp * (j.party.some((h) => h.race === 'humain') ? 1.1 : 1));
+
+export function winFight(j: Journey, spawn: Spawn, s: CombatState, rng: () => number): Reward {
   const before = pendingLevels(j);
   settle(j, s);
   addFatigue(j, j.drink === 'cervoise' ? RULES.fatigueFight - 2 : RULES.fatigueFight);
-  j.trip.defeated.push(spawnId);
+  j.trip.defeated.push(spawn.id);
   const luck = j.party.some((h) => h.race === 'lutin') ? 0.1 : 0;
   const r: Reward = { xp: 0, coins: 0, items: {}, levels: 0 };
   for (const m of spawn.monsters) {
@@ -247,6 +273,7 @@ export function winFight(j: Journey, spawnId: string, s: CombatState, rng: () =>
     r.coins += l.coins[0] + Math.floor(rng() * (l.coins[1] - l.coins[0] + 1));
     for (const [id, chance] of l.items) if (rng() < chance + luck) r.items[id] = (r.items[id] ?? 0) + 1;
   }
+  r.xp = xpGain(j, r.xp);
   j.xp += r.xp;
   j.coins += r.coins;
   for (const [id, n] of Object.entries(r.items)) addItem(j, id as ItemId, n);

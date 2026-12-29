@@ -95,6 +95,10 @@ function chooseIntent(s: CombatState, e: EnemyUnit): Intent {
       return step === 1
         ? { name: 'Garde', kind: 'garde', mult: 0, targetId: null }
         : { name: 'Coup de grâce', kind: 'coup', mult: 2.4, targetId: random(), heavy: true };
+    case 'quintaine':
+      return step === 1
+        ? { name: 'Grincement', kind: 'attente', mult: 0, targetId: null }
+        : { name: 'Retour de bras', kind: 'coup', mult: step ? 1.6 : 1, targetId: random() };
     case 'noye':
       if (step === 0) return { name: 'Étreinte', kind: 'coup', mult: 0.8, targetId: random(), poison: 0.35 };
       return step === 1
@@ -249,6 +253,8 @@ export function act(s: CombatState, a: PlayerAction): CombatEvent[] {
       break;
     case 'riposte': addStatus(h, 'riposte', V.riposte * m, 1); say(h, 'Riposte prête'); break;
     case 'ligne': alive(s.heroes).forEach((x) => { addStatus(x, 'ligne', V.ligne * m, 1); say(x, 'Protégé'); }); break;
+    case 'caillou': strike(target!, V.caillou * m); break;
+    case 'garde': addStatus(h, 'garde', V.seProteger * m, 1); say(h, 'À couvert'); break;
     case 'epieu': strike(target!, V.epieu * m); break;
     case 'piege': addStatus(h, 'piege', power * V.piege * m * outgoing(h) * h.dealt, 99); say(h, 'Piège posé'); break;
     case 'chien': addStatus(target!, 'saignement', power * V.chien * m * outgoing(h) * h.dealt, 3); say(target!, 'Saignement'); break;
@@ -312,7 +318,7 @@ function enemyAct(s: CombatState, e: EnemyUnit, ev: CombatEvent[]) {
     return;
   }
   ev.push({ type: 'action', sourceId: e.id, label: it.name });
-  if (it.kind === 'garde') return;
+  if (it.kind === 'garde' || it.kind === 'attente') return;
   if (it.kind === 'rage') {
     alive(s.enemies).forEach((x) => { addStatus(x, 'rage', 0.25, 2); ev.push({ type: 'texte', targetId: x.id, text: 'Enragé' }); });
     return;
@@ -332,7 +338,7 @@ function enemyAct(s: CombatState, e: EnemyUnit, ev: CombatEvent[]) {
   const land = (t: HeroUnit | EnemyUnit) => {
     const amount = hurt(s, t, base * (e.redirectTo ? e.redirectBonus : 1), ev);
     if (it.poison && t.hp > 0) {
-      addStatus(t, 'poison', e.power * it.poison, 3);
+      addStatus(t, 'poison', e.power * it.poison, t.side === 'hero' && t.hero.race === 'fee' ? 2 : 3);
       ev.push({ type: 'texte', targetId: t.id, text: 'Empoisonné' });
     }
     if (t.side === 'hero' && t.hp > 0 && statusOf(t, 'riposte') && e.hp > 0) {

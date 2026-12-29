@@ -2,14 +2,18 @@ import Phaser from 'phaser';
 import {
   act, canUse, createCombat, effectiveTarget, endRound, findUnit, needsTarget, previewDamage, repeatAction, seriesFight, validTargets,
 } from '../engine/combat';
-import { CLASSES, describeStatus, ENCOUNTERS, findSpell, MONSTERS, spellCooldown } from '../engine/data';
-import { equip, levelUp } from '../engine/progression';
+import { CLASSES, className, describeStatus, ENCOUNTERS, findSpell, MONSTERS, spellCooldown } from '../engine/data';
+import { createHero, equip, learnTrade, levelUp } from '../engine/progression';
 import type { CombatEvent, CombatState, EnemyUnit, HeroUnit, PlayerAction } from '../engine/types';
-import { condition, fleeFight, itemLine, loseFight, spawnFight, winFight } from '../engine/journey';
+import { condition, fleeFight, itemLine, loseFight, pendingLevels, spawnFight, winFight, xpGain } from '../engine/journey';
+import { castOf } from '../engine/cast';
 import { regionAt, SPAWNS, type Spawn } from '../engine/map';
-import { persist, persistJourney, store, travel } from '../store';
+import { fightWon, storyFight, storyXp, type FightId } from '../engine/story';
+import type { ClassId } from '../engine/types';
+import { helpSeen, markHelpSeen, persist, persistJourney, store, travel } from '../store';
+import { heroKey } from '../heroart';
 import { iconKey, STATUS_ICON } from '../icons';
-import { Button, C, calm, frame, helpModal, modal, pressable, RES, setupCamera, T, text, type TipRow, Tooltip, W } from '../ui';
+import { Button, C, calm, frame, HELP, helpModal, modal, pressable, RES, ROAD_HELP, setupCamera, T, text, type TipRow, Tooltip, W } from '../ui';
 
 /** Un effet affiché sous une barre de vie. */
 interface Effect { icon: string; name: string; text: string; good: boolean; turns: number }
@@ -30,13 +34,20 @@ interface View {
   barY: number;
 }
 
-/** Série des dix combats, ou rencontre faite sur la carte. */
-export type CombatData = { mode: 'serie' } | { mode: 'voyage'; spawnId: string };
+/** Série des dix combats, rencontre sur la carte, combat de l'histoire, ou essai d'un métier. */
+export type CombatData =
+  | { mode: 'serie' }
+  | { mode: 'voyage'; spawnId: string }
+  | { mode: 'histoire'; fight: FightId }
+  | { mode: 'essai'; trade: ClassId };
 
 export class Combat extends Phaser.Scene {
   private s!: CombatState;
   /** Rencontre en cours sur la carte, ou null pendant la série. */
   private spawn: Spawn | null = null;
+  private storyId: FightId | null = null;
+  /** Métier à l'essai : rien n'est gagné ni perdu. */
+  private trial: ClassId | null = null;
   private views = new Map<string, View>();
   private shownHp = new Map<string, number>();
   private bubbles = new Map<string, { g: Phaser.GameObjects.Graphics; name: Phaser.GameObjects.Text; info: Phaser.GameObjects.Text; w: number }>();
@@ -62,14 +73,19 @@ export class Combat extends Phaser.Scene {
 
   create(data: CombatData) {
     setupCamera(this);
-    this.spawn = data.mode === 'voyage' ? SPAWNS.find((x) => x.id === data.spawnId)! : null;
+    const j = travel.journey;
+    this.storyId = data.mode === 'histoire' ? data.fight : null;
+    this.trial = data.mode === 'essai' ? data.trade : null;
+    this.spawn = data.mode === 'voyage' ? SPAWNS.find((x) => x.id === data.spawnId)! : data.mode === 'histoire' ? storyFight(data.fight, castOf(j!)) : null;
     this.views.clear(); this.shownHp.clear(); this.bubbles.clear();
     this.actions = []; this.swaps = []; this.last = []; this.current = [];
     this.pending = null; this.busy = false; this.overlay = null;
-    const j = travel.journey;
-    const fight = this.spawn ? spawnFight(this.spawn) : seriesFight(store.save.next);
-    this.s = this.spawn && j ? createCombat(j.party, fight, Date.now(), condition(j)) : createCombat(store.save.party, fight, Date.now());
-    const region = this.spawn ? regionAt(this.spawn.y) : 'riviere';
+    const fight = this.spawn ? spawnFight(this.spawn, j!.party.length)
+      : this.trial ? { title: 'Deux quintaines, pour essayer', monsters: ['quintaine' as const, 'quintaine' as const], hp: 1, power: 1.1 }
+        : seriesFight(store.save.next);
+    this.s = this.spawn ? createCombat(j!.party, fight, Date.now(), condition(j!))
+      : createCombat(this.trial ? this.trialParty(this.trial) : store.save.party, fight, Date.now());
+    const region = this.spawn ? regionAt(this.spawn.y) : this.trial ? 'chemin' : 'riviere';
     const backdrop = region === 'foret' ? 'foret' : region === 'chemin' ? 'champs' : 'riviere';
 
     this.add.image(W / 2, 0, backdrop).setOrigin(0.5, 0).setScale(6.5);
@@ -88,7 +104,8 @@ export class Combat extends Phaser.Scene {
     this.add.rectangle(0, 604, W, 676, C.night).setOrigin(0);
     this.log = text(this, W / 2, 628, '', 25, T.gold, { align: 'center' }).setOrigin(0.5);
     this.cards = this.add.graphics();
-    this.s.heroes.forEach((h, i) => this.heroView(h, 14 + i * 174));
+    const left = (W - this.s.heroes.length * 174) / 2 + 3;
+    this.s.heroes.forEach((h, i) => this.heroView(h, left + i * 174));
 
     this.prompt = text(this, W / 2, 941, '', 26, T.parchment, { align: 'center' }).setOrigin(0.5);
     for (let i = 0; i < 3; i++) this.actions.push(new Button(this, 14 + i * 233, 962, 226, 146, () => this.choose(i), 24, 'dessus', (show) => this.actionInfo(i, show)));
@@ -100,6 +117,7 @@ export class Combat extends Phaser.Scene {
     this.log.setText(fight.title);
     this.selectNext();
     this.refresh();
+    if (this.storyId && !helpSeen()) this.overlay = helpModal(this, () => { this.overlay = null; markHelpSeen(); }, ROAD_HELP);
   }
 
   // ---------- Construction ----------
@@ -126,7 +144,7 @@ export class Combat extends Phaser.Scene {
 
   private heroView(h: HeroUnit, x: number) {
     const cx = x + 84;
-    const sprite = this.add.image(cx, 710, h.id).setScale(4.5);
+    const sprite = this.add.image(cx, 710, heroKey(this, h.hero)).setScale(4.5);
     text(this, cx, 768, h.name, 25).setOrigin(0.5, 0);
     const bar = this.add.graphics();
     const hpText = text(this, cx, 811, '', 22, T.parchment, { stroke: '#1a1216', strokeThickness: 5 }).setOrigin(0.5);
@@ -242,7 +260,7 @@ export class Combat extends Phaser.Scene {
   private refresh() {
     const s = this.s;
     const targets = this.targets();
-    this.header.setText(this.spawn ? `Niveau ${this.spawn.level}   Tour ${s.round}` : `Combat ${store.save.next + 1}/${ENCOUNTERS.length}   Tour ${s.round}`);
+    this.header.setText(this.spawn ? `Niveau ${this.spawn.level}   Tour ${s.round}` : this.trial ? `Essai   Tour ${s.round}` : `Combat ${store.save.next + 1}/${ENCOUNTERS.length}   Tour ${s.round}`);
 
     this.marks.clear();
     for (const e of s.enemies) {
@@ -277,7 +295,7 @@ export class Combat extends Phaser.Scene {
     const free = !this.busy && !!h && !h.acted && h.hp > 0;
     this.prompt.setText(this.busy || !h ? '' : this.pending
       ? `${this.pending === 'attaque' ? CLASSES[h.hero.classId].attack : findSpell(this.pending).name} : choisis une cible`
-      : `${h.name}, ${CLASSES[h.hero.classId].name.toLowerCase()} : choisis une action`);
+      : `${h.name}, ${className(h.hero).toLowerCase()} : choisis une action`);
     this.prompt.setColor(this.pending ? T.gold : T.parchment);
     if (h) {
       const ids = ['attaque', ...h.hero.slots];
@@ -309,6 +327,7 @@ export class Combat extends Phaser.Scene {
     } else if (it?.kind === 'zone') info = `${previewDamage(this.s, e)} sur tous`;
     else if (it?.kind === 'rage') info = 'Meute enragée';
     else if (it?.kind === 'garde') info = 'Dégâts -60 %';
+    else if (it?.kind === 'attente') info = "Ne fait rien";
     b.name.setText(it ? it.name : e.statuses.some((x) => x.kind === 'sommeil') ? 'Endormi' : 'Sonné');
     b.info.setText(info);
     const heavy = !!it?.heavy;
@@ -365,7 +384,7 @@ export class Combat extends Phaser.Scene {
 
   private openHelp() {
     if (this.busy || this.overlay) return;
-    this.overlay = helpModal(this, () => { this.overlay = null; });
+    this.overlay = helpModal(this, () => { this.overlay = null; }, this.spawn ? ROAD_HELP : HELP);
   }
 
   private openSwap(slot: 0 | 1) {
@@ -379,7 +398,7 @@ export class Combat extends Phaser.Scene {
     known.forEach((sp, i) => {
       const wait = h.cooldowns[sp.id] ?? 0;
       const here = h.hero.slots[slot] === sp.id;
-      box.add(new Button(this, 56, top + 96 + i * 116, W - 112, 106, () => { equip(h.hero, slot, sp.id); if (this.spawn) persistJourney(); else persist(); close(); }, 30).set({
+      box.add(new Button(this, 56, top + 96 + i * 116, W - 112, 106, () => { equip(h.hero, slot, sp.id); if (this.spawn) persistJourney(); else if (!this.trial) persist(); close(); }, 30).set({
         title: sp.name + (wait ? ` (prêt dans ${wait})` : ''), sub: sp.describe(h.hero.ranks[sp.id]), selected: here, icon: iconKey(sp.id),
       }));
     });
@@ -389,10 +408,11 @@ export class Combat extends Phaser.Scene {
 
   private flee() {
     if (this.busy || this.overlay) return;
+    if (this.trial) { this.scene.start('carte', { trade: this.trial }); return; }
     if (!this.spawn) { this.scene.start('camp', {}); return; }
     fleeFight(travel.journey!, this.s);
     persistJourney();
-    this.scene.start('carte', { fled: this.spawn.id });
+    this.scene.start('carte', { fled: this.spawn.id, away: !!this.storyId });
   }
 
   // ---------- Déroulé ----------
@@ -510,16 +530,29 @@ export class Combat extends Phaser.Scene {
   private showResult() {
     this.refresh();
     const win = this.s.outcome === 'victoire';
-    const lines = this.spawn ? this.settleJourney(this.spawn, win) : this.settleSeries(win);
+    const lines = this.spawn ? this.settleJourney(this.spawn, win) : this.trial ? this.settleTrial(win) : this.settleSeries(win);
     const leave = () => {
-      if (!this.spawn) this.scene.start('camp', {});
+      if (this.trial) this.scene.start('carte', { trade: this.trial });
+      else if (!this.spawn) this.scene.start('camp', {});
       else if (win) this.scene.start('carte', {});
       else this.scene.start('auberge-menu');
     };
-    const { box, top } = modal(this, 500, win ? 'Victoire' : 'Défaite');
+    const { box, top } = modal(this, 500, this.trial ? "Fin de l'essai" : win ? 'Victoire' : 'Défaite');
     box.add(text(this, W / 2, top + 104, lines.join('\n\n'), 28, T.parchment, { align: 'center', wordWrap: { width: W - 140 }, lineSpacing: -2 }).setOrigin(0.5, 0));
-    box.add(new Button(this, 160, top + 394, 400, 80, leave, 32).set({ title: this.spawn && win ? 'Reprendre la route' : "Retour à l'auberge", tone: 'red' }));
+    box.add(new Button(this, 160, top + 394, 400, 80, leave, 32).set({ title: this.trial ? 'Revenir au bourg' : this.spawn && win ? 'Reprendre la route' : "Retour à l'auberge", tone: 'red' }));
     this.overlay = box;
+  }
+
+  /** Le héros essaie un métier, avec un partenaire à protéger ou à soutenir. */
+  private trialParty(trade: ClassId) {
+    const me = structuredClone(travel.journey!.party[0]);
+    learnTrade(me, trade);
+    const mate = trade === 'louvetier' ? createHero('aubree', 'Aubrée', 'geant', 'sergent', 'f') : createHero('gaucelm', 'Gaucelm', 'nain', 'louvetier', 'm');
+    return [me, mate];
+  }
+
+  private settleTrial(win: boolean): string[] {
+    return [win ? 'Les quintaines sont en miettes.' : 'Les quintaines ont gagné. Ça arrive aux meilleurs.', "Ce n'était qu'un essai : tu peux en tenter un autre avant de choisir."];
   }
 
   private settleSeries(win: boolean): string[] {
@@ -541,11 +574,19 @@ export class Combat extends Phaser.Scene {
       const { lost, levels } = loseFight(j);
       persistJourney();
       return [
-        `Des paysans ont ramené l'équipe au bourg.${lost ? ` ${lost} denier${lost > 1 ? 's' : ''} en moins.` : ''}`,
+        `Des paysans ${j.party.length > 1 ? "ont ramené l'équipe" : "t'ont ramené"} au bourg.${lost ? ` ${lost} denier${lost > 1 ? 's' : ''} en moins.` : ''}`,
         levels ? `Niveau ${j.party[0].level} ! Pense à dépenser tes points de sort.` : 'Objets et expérience sont conservés.',
       ];
     }
-    const r = winFight(j, spawn.id, this.s, Math.random);
+    const r = winFight(j, spawn, this.s, Math.random);
+    const before = pendingLevels(j);
+    if (this.storyId) {
+      const bonus = xpGain(j, storyXp(this.storyId));
+      j.xp += bonus;
+      r.xp += bonus;
+      r.levels += pendingLevels(j) - before;
+      fightWon(this.storyId, j.story!);
+    }
     persistJourney();
     const loot = itemLine(r.items);
     const lines = [`+${r.xp} expérience${r.coins ? `, +${r.coins} denier${r.coins > 1 ? 's' : ''}` : ''}`];
