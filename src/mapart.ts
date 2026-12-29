@@ -25,6 +25,20 @@ export function makeMapTextures(scene: Phaser.Scene) {
   canvas(scene, 'maison-0', 68, 66, (c) => house(c, 68, 66, '#b98a3e', false));
   canvas(scene, 'maison-1', 68, 66, (c) => house(c, 68, 66, '#7d5a3c', false));
   canvas(scene, 'ferme', 68, 60, (c) => house(c, 68, 60, '#c9a24a', false));
+  canvas(scene, 'forge', 68, 66, (c) => {
+    house(c, 68, 66, '#5a6068', false);
+    const r = pen(c);
+    r(48, 0, 13, 20, INK); r(49, 1, 11, 18, '#6e655e'); r(51, 0, 7, 3, '#e8742c'); r(53, 0, 3, 2, '#f4c04a');
+    r(6, 44, 19, 20, INK); r(8, 46, 15, 18, '#2a1712'); r(10, 54, 11, 8, '#b83a1e'); r(12, 51, 7, 10, '#e8742c'); r(14, 48, 3, 12, '#f4c04a');
+    r(44, 54, 16, 5, INK); r(45, 55, 14, 3, '#8b949d'); r(48, 59, 8, 5, INK); r(49, 59, 6, 5, '#6a727b');
+  });
+  canvas(scene, 'etal', 40, 36, (c) => {
+    const r = pen(c);
+    r(3, 10, 3, 24, INK); r(34, 10, 3, 24, INK); r(4, 10, 1, 24, '#7a5230'); r(35, 10, 1, 24, '#7a5230');
+    r(0, 0, 40, 13, INK); for (let i = 0; i < 6; i++) r(1 + i * 6.4, 1, 6, 9 + (i % 2), i % 2 ? '#efe0b4' : '#c8402a');
+    r(2, 21, 36, 14, INK); r(3, 22, 34, 12, '#8a5a34'); r(3, 22, 34, 2, '#b07a48'); r(3, 28, 34, 1, '#5c3a22');
+    r(6, 17, 6, 5, '#c98a3f'); r(14, 16, 5, 6, '#6f9a4a'); r(21, 18, 7, 4, '#8b949d'); r(30, 16, 4, 6, '#2f6f9a');
+  });
   canvas(scene, 'barriere', 36, 18, (c) => {
     const r = pen(c);
     r(0, 3, 36, 12, INK); r(1, 4, 34, 4, '#a5743f'); r(1, 10, 34, 4, '#8a5a34');

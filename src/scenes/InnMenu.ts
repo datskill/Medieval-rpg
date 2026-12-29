@@ -2,9 +2,9 @@ import Phaser from 'phaser';
 import { heroKey } from '../heroart';
 import { iconKey } from '../icons';
 import {
-  buyRations, DISHES, DRINKS, maxHpOf, moveItem, pendingLevels, RULES, sleepAtInn, sleepInStable, storeAll, type Dish, type Drink,
+  buyRations, DISHES, DRINKS, maxHpOf, pendingLevels, RULES, sleepAtInn, sleepInStable, type Dish, type Drink,
 } from '../engine/journey';
-import { ITEMS, START, type ItemId } from '../engine/map';
+import { START } from '../engine/map';
 import { heroMaxHp } from '../engine/progression';
 import { persistJourney, travel } from '../store';
 import { Button, C, frame, hpBar, modal, setupCamera, T, text, W } from '../ui';
@@ -57,8 +57,8 @@ export class InnMenu extends Phaser.Scene {
     const points = j.party.reduce((n, h) => n + h.points, 0);
     const rows: [string, string, () => void, 'red' | 'parchment' | 'dark', string | undefined][] = [
       ['Dormir', lv ? `Valide ${lv} niveau${lv > 1 ? 'x' : ''}, soigne et repose l'équipe` : "Soigne et repose l'équipe. Monstres et plantes reviennent.", () => this.openSleep(), lv || j.fatigue >= 50 ? 'red' : 'parchment', iconKey('berceuse')],
-      ['Sorts et équipe', points ? `${points} point${points > 1 ? 's' : ''} de sort à dépenser` : 'Voir et redistribuer les points de sort', () => this.scene.start('camp', { journey: true }), points ? 'red' : 'parchment', iconKey('epieu')],
-      ['Coffre', 'Le même dans toutes les auberges', () => this.openChest(), 'parchment', iconKey('peau')],
+      ['Sorts', points ? `${points} point${points > 1 ? 's' : ''} de sort à dépenser` : 'Voir et redistribuer les points de sort', () => this.scene.start('camp', { journey: true }), points ? 'red' : 'parchment', iconKey('epieu')],
+      ['Équipement et coffre', 'Le même coffre dans toutes les auberges', () => this.scene.start('equipe', { from: 'auberge', tab: 'coffre' }), 'parchment', iconKey('gilet')],
       ['Acheter 5 rations', `${5 * RULES.rationPrice} deniers`, () => { if (buyRations(j, 5)) { persistJourney(); this.draw(); } }, 'parchment', iconKey('ration')],
     ];
     rows.forEach(([title, sub, go, tone, icon], i) => {
@@ -105,30 +105,5 @@ export class InnMenu extends Phaser.Scene {
     box.add(text(this, W / 2, top + 108, `${line}\n\nLes monstres sont revenus, les plantes ont repoussé.`, 28, T.parchment, { align: 'center', wordWrap: { width: W - 150 } }).setOrigin(0.5, 0));
     box.add(new Button(this, 160, top + 312, 400, 82, () => { if (levels) this.scene.start('camp', { journey: true }); else this.close(); }, 32)
       .set({ title: levels ? 'Choisir les sorts' : 'Continuer', tone: 'red' }));
-  }
-
-  private openChest() {
-    this.open?.destroy();
-    const j = travel.journey!;
-    const ids = (Object.keys(ITEMS) as ItemId[]).filter((id) => j.bag[id] || j.chest[id]);
-    const n = Math.max(1, ids.length);
-    const { box, top } = modal(this, 330 + n * 80, 'Coffre');
-    this.open = box;
-    const move = (id: ItemId, to: 'sac' | 'coffre') => { moveItem(j, id, to); persistJourney(); this.openChest(); };
-    if (ids.length) {
-      box.add(text(this, 432, top + 96, 'Sac', 25, T.gold).setOrigin(0.5, 0));
-      box.add(text(this, 592, top + 96, 'Coffre', 25, T.gold).setOrigin(0.5, 0));
-    } else box.add(text(this, W / 2, top + 130, 'Le sac et le coffre sont vides.', 27).setOrigin(0.5, 0));
-    ids.forEach((id, i) => {
-      const y = top + 136 + i * 80;
-      box.add(this.add.image(82, y + 34, iconKey(id)).setDisplaySize(52, 52));
-      box.add(text(this, 118, y + 16, ITEMS[id].name, 27, T.parchment));
-      const bag = j.bag[id] ?? 0, chest = j.chest[id] ?? 0;
-      box.add(new Button(this, 362, y, 140, 70, () => move(id, 'coffre'), 28).set({ title: bag ? `${bag}  >` : '0', enabled: bag > 0 }));
-      box.add(new Button(this, 522, y, 140, 70, () => move(id, 'sac'), 28).set({ title: chest ? `<  ${chest}` : '0', enabled: chest > 0 }));
-    });
-    const y = top + 226 + n * 80;
-    box.add(new Button(this, 60, y, 320, 80, () => { storeAll(j); persistJourney(); this.openChest(); }, 28).set({ title: 'Tout déposer', enabled: Object.keys(j.bag).length > 0 }));
-    box.add(new Button(this, 400, y, 260, 80, this.close, 28).set({ title: 'Fermer', tone: 'red' }));
   }
 }

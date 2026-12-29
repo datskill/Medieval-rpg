@@ -2,16 +2,17 @@ import Phaser from 'phaser';
 import { heroKey, npcKey } from '../heroart';
 import { iconKey } from '../icons';
 import {
-  camp, campBlocker, eat, fatiguePenalty, bagSlotsUsed, levelFor, maxHpOf, mealBlocker, mealCost, pendingLevels, RULES, xpFor, type Journey,
+  camp, campBlocker, eat, fatiguePenalty, levelFor, maxHpOf, mealBlocker, mealCost, outfit, pendingLevels, RULES, type Journey,
 } from '../engine/journey';
 import { castOf } from '../engine/cast';
-import { CLASSES, className, MAX_LEVEL } from '../engine/data';
-import { casesDone, isChoice, MATES, objective, tradeChosen, type Beat, type Cast, type Line } from '../engine/story';
+import { CLASSES, className } from '../engine/data';
+import { casesDone, isChoice, MATES, objective, SHOPS, tradeChosen, type Beat, type Cast, type Line } from '../engine/story';
 import type { ClassId, Stat } from '../engine/types';
-import { ITEMS, type ItemId } from '../engine/map';
 import { affinity, heroMaxHp, learnTrade } from '../engine/progression';
 import { markTravelHelpSeen, persistJourney, travel, travelHelpSeen } from '../store';
 import { Button, C, frame, H, helpModal, hpBar, modal, RES, STORY_HELP, T, text, TRAVEL_HELP, W } from '../ui';
+
+import type { Carte } from './Carte';
 
 /** Interface posée sur la carte : état de l'équipe, sac, repos. */
 export class Hud extends Phaser.Scene {
@@ -74,7 +75,7 @@ export class Hud extends Phaser.Scene {
       put(this.add.image(x + 50, 1186, heroKey(this, h)).setScale(3.4));
       put(hpBar(this, g, x + 9, 1238, 82, j.hp[h.id], maxHpOf(j, h), heroMaxHp(h)));
     });
-    put(new Button(this, 442, 1126, 128, 142, () => this.openBag(), 27, 'dessus')).set({ title: 'Sac', icon: iconKey('peau') });
+    put(new Button(this, 442, 1126, 128, 142, () => { if (!this.open) (this.scene.get('carte') as Carte).visit('equipe', {}); }, 27, 'dessus')).set({ title: 'Sac', icon: iconKey('gilet') });
     put(new Button(this, 580, 1126, 128, 142, () => this.openRest(), 27, 'dessus')).set({ title: 'Repos', icon: iconKey('ration') });
     if (j.story) {
       frame(g, 12, 92, W - 24, 56, 0x0b171b, C.line);
@@ -116,25 +117,6 @@ export class Hud extends Phaser.Scene {
   }
 
   private close = () => { this.open?.destroy(); this.open = null; this.draw(); };
-
-  private openBag() {
-    if (this.open) return;
-    const j = travel.journey!;
-    const items = Object.entries(j.bag) as [ItemId, number][];
-    const { box, top } = modal(this, 330 + Math.max(1, items.length) * 74, 'Sac');
-    const lvl = levelFor(j.xp);
-    const xp = lvl >= MAX_LEVEL ? 'Niveau maximum atteint' : `Expérience ${j.xp} / ${xpFor(lvl + 1)} pour le niveau ${lvl + 1}`;
-    box.add(text(this, W / 2, top + 92, `${xp}\n${bagSlotsUsed(j.bag)} emplacement${bagSlotsUsed(j.bag) > 1 ? 's' : ''} sur ${RULES.bagSlots}`, 25, T.dim, { align: 'center' }).setOrigin(0.5, 0));
-    items.forEach(([id, n], i) => {
-      const y = top + 180 + i * 74;
-      box.add(this.add.image(92, y + 30, iconKey(id)).setDisplaySize(54, 54));
-      box.add(text(this, 136, y, `${ITEMS[id].name}  x${n}`, 28));
-      box.add(text(this, 136, y + 31, ITEMS[id].text, 23, T.dim));
-    });
-    if (!items.length) box.add(text(this, W / 2, top + 200, 'Rien pour le moment.', 27).setOrigin(0.5, 0));
-    box.add(new Button(this, 230, top + 230 + Math.max(1, items.length) * 74, 260, 78, this.close, 28).set({ title: 'Fermer', tone: 'red' }));
-    this.open = box;
-  }
 
   private openRest() {
     if (this.open) return;
@@ -262,7 +244,7 @@ export class Hud extends Phaser.Scene {
       frame(g, px - 82, y + 24, 164, 172, C.panel, C.ink, 5);
       const mate = j.party.find((h) => h.id === line.who);
       box.add(this.add.image(px, y + 110, mate ? heroKey(this, mate) : npcKey(this, line.who, j.party[0].race)).setScale(5.6).setFlipX(mine));
-      const name = mine ? j.party[0].name : line.who === 'mere' ? 'Ta mère' : line.who === 'consul' ? 'Le consul' : MATES.find((m) => m.id === line.who)!.name;
+      const name = mine ? j.party[0].name : line.who === 'mere' ? 'Ta mère' : line.who === 'consul' ? 'Le consul' : SHOPS.find((x) => x.id === line.who)?.name ?? MATES.find((m) => m.id === line.who)!.name;
       box.add(text(this, px, y + 204, name, 26, T.ink).setOrigin(0.5, 0));
       box.add(text(this, mine ? 40 : 222, y + 30, line.text, 30, T.ink, { wordWrap: { width: W - 270 }, lineSpacing: -2 }));
     }
@@ -313,7 +295,7 @@ export class Hud extends Phaser.Scene {
     box.add(new Button(this, 70, top + 322, 280, 84, () => this.openTrade(trade, chosen), 29).set({ title: 'Pas encore', tone: 'dark' }));
     box.add(new Button(this, 370, top + 322, 280, 84, () => {
       learnTrade(me, trade);
-      j.hp[me.id] = maxHpOf(j, me);
+      outfit(j);
       tradeChosen(j.story!);
       persistJourney();
       this.open?.destroy(); this.open = null;

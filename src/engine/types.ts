@@ -40,6 +40,13 @@ export interface RaceDef {
   description: string;
 }
 
+export type GearSlot = 'arme' | 'tenue' | 'accessoire';
+/** 0 = commun, 1 = peu commun, 2 = rare. Autant de bonus que la rareté. */
+export type Rarity = 0 | 1 | 2;
+export type BonusId = 'force' | 'adresse' | 'esprit' | 'pv' | 'degats' | 'soins' | 'garde';
+export interface Gear { uid: string; base: string; rarity: Rarity; bonuses: BonusId[] }
+export type RemedyId = 'baume' | 'antivenin' | 'tonique' | 'reveil';
+
 /** Un personnage hors combat : ce qui est sauvegardé. */
 export interface Hero {
   id: string;
@@ -52,12 +59,13 @@ export interface Hero {
   /** Rang de chaque sort connu, de 1 à 3. */
   ranks: Record<string, number>;
   slots: [string, string];
+  gear?: Partial<Record<GearSlot, Gear>>;
 }
 
 export type StatusKind =
   | 'poison' | 'saignement' | 'regen'
   | 'marque' | 'ecorce' | 'chant' | 'moquerie' | 'aveugle' | 'sommeil'
-  | 'mur' | 'ligne' | 'provocation' | 'riposte' | 'piege' | 'elan' | 'rage' | 'garde';
+  | 'mur' | 'ligne' | 'provocation' | 'riposte' | 'piege' | 'elan' | 'tonique' | 'rage' | 'garde';
 
 export interface Status {
   kind: StatusKind;
@@ -86,6 +94,8 @@ export interface HeroUnit extends Unit {
   /** Bonus de repas : dégâts infligés et soins prodigués (1 = aucun). */
   dealt: number;
   healing: number;
+  /** Part des dégâts absorbée par l'équipement. */
+  armor: number;
 }
 
 export interface Intent {
@@ -116,6 +126,8 @@ export interface CombatState {
   round: number;
   outcome: 'encours' | 'victoire' | 'defaite';
   rng: () => number;
+  /** Remèdes emportés, et nombre d'usages restants dans ce combat. */
+  remedies: { left: number; stock: Partial<Record<RemedyId, number>>; used: Partial<Record<RemedyId, number>> };
 }
 
 /** Ce que l'interface rejoue à l'écran, dans l'ordre. */
@@ -129,7 +141,7 @@ export type CombatEvent =
 
 export interface PlayerAction {
   heroId: string;
-  /** 'attaque' ou l'identifiant d'un sort équipé. */
+  /** 'attaque', l'identifiant d'un sort équipé, ou 'remede:' suivi d'un remède. */
   actionId: string;
   targetId: string | null;
 }
@@ -149,4 +161,5 @@ export interface PartyCondition {
   maxHp: number;
   dealt: number;
   healing: number;
+  remedies?: Partial<Record<RemedyId, number>>;
 }

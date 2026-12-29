@@ -1,7 +1,8 @@
 import { CLASSES, ENCOUNTERS, findSpell, MONSTERS, rankMult, spellCooldown, TUNING, V } from './data';
+import { gearTotals, REMEDIES } from './gear';
 import { heroMaxHp, heroPower } from './progression';
 import type {
-  CombatEvent, CombatState, EnemyUnit, Fight, Hero, HeroUnit, Intent, MonsterId, PartyCondition, PlayerAction, StatusKind, Unit,
+  CombatEvent, CombatState, EnemyUnit, Fight, Hero, HeroUnit, Intent, MonsterId, PartyCondition, PlayerAction, RemedyId, StatusKind, Unit,
 } from './types';
 
 /** Générateur pseudo-aléatoire déterministe : même graine, même combat. */
@@ -39,6 +40,9 @@ export function seriesFight(n: number): Fight {
   };
 }
 
+/** Remèdes utilisables par combat, toute l'équipe comprise. */
+export const MAX_REMEDIES = 3;
+
 export function createCombat(party: Hero[], fight: Fight, seed: number, cond?: PartyCondition): CombatState {
   const def = fight;
   const counts: Partial<Record<MonsterId, number>> = {};
@@ -48,11 +52,13 @@ export function createCombat(party: Hero[], fight: Fight, seed: number, cond?: P
     round: 1,
     outcome: 'encours',
     rng: seeded(seed),
+    remedies: { left: MAX_REMEDIES, stock: { ...cond?.remedies }, used: {} },
     heroes: party.map((hero) => ({
       side: 'hero', id: hero.id, name: hero.name, hero,
       ...startHp(hero, cond), power: heroPower(hero),
       statuses: [], acted: false, cooldowns: {}, protectedBy: null,
-      dealt: cond?.dealt ?? 1, healing: cond?.healing ?? 1,
+      dealt: (cond?.dealt ?? 1) * (1 + gearTotals(hero).degats), healing: (cond?.healing ?? 1) * (1 + gearTotals(hero).soins),
+      armor: gearTotals(hero).garde,
     })),
     enemies: def.monsters.map((m, i) => {
       const d = MONSTERS[m];
@@ -134,11 +140,12 @@ export function effectiveTarget(s: CombatState, e: EnemyUnit): HeroUnit | EnemyU
 }
 
 function outgoing(u: Unit): number {
-  return (1 + val(u, 'chant') + val(u, 'rage')) * (1 - val(u, 'moquerie'));
+  return (1 + val(u, 'chant') + val(u, 'tonique') + val(u, 'rage')) * (1 - val(u, 'moquerie'));
 }
+const armorOf = (u: Unit) => ('armor' in u ? (u as HeroUnit).armor : 0);
 function incoming(u: Unit): number {
   const cut = ['mur', 'ligne', 'ecorce', 'garde', 'provocation', 'elan'] as StatusKind[];
-  return cut.reduce((m, k) => m * (1 - val(u, k)), 1 + val(u, 'marque'));
+  return cut.reduce((m, k) => m * (1 - val(u, k)), (1 + val(u, 'marque')) * (1 - armorOf(u)));
 }
 
 /** Dégâts annoncés pour l'action d'un ennemi, sans la part de hasard. */
@@ -180,9 +187,15 @@ function heal(target: Unit, raw: number, ev: CombatEvent[]) {
   ev.push({ type: 'soin', targetId: target.id, amount, hp: target.hp });
 }
 
+const remedyOf = (actionId: string) => (actionId.startsWith('remede:') ? (actionId.slice(7) as RemedyId) : null);
+const targetingOf = (actionId: string) => {
+  const r = remedyOf(actionId);
+  return r ? REMEDIES[r].targeting : actionId === 'attaque' ? 'ennemi' : findSpell(actionId).targeting;
+};
+
 /** Cibles que le joueur peut désigner. Liste vide = action impossible. */
 export function validTargets(s: CombatState, h: HeroUnit, actionId: string): string[] {
-  const targeting = actionId === 'attaque' ? 'ennemi' : findSpell(actionId).targeting;
+  const targeting = targetingOf(actionId);
   switch (targeting) {
     case 'ennemi': {
       const list = alive(s.enemies);
@@ -203,12 +216,13 @@ export function validTargets(s: CombatState, h: HeroUnit, actionId: string): str
 
 /** Vrai si le joueur doit désigner une cible précise. */
 export function needsTarget(actionId: string): boolean {
-  if (actionId === 'attaque') return true;
-  return !['soi', 'ennemis', 'equipe'].includes(findSpell(actionId).targeting);
+  return !['soi', 'ennemis', 'equipe'].includes(targetingOf(actionId));
 }
 
 export function canUse(s: CombatState, h: HeroUnit, actionId: string): boolean {
   if (s.outcome !== 'encours' || h.hp <= 0 || h.acted) return false;
+  const r = remedyOf(actionId);
+  if (r) return s.remedies.left > 0 && (s.remedies.stock[r] ?? 0) > 0 && validTargets(s, h, actionId).length > 0;
   if (actionId !== 'attaque' && (!h.hero.slots.includes(actionId) || (h.cooldowns[actionId] ?? 0) > 0)) return false;
   return validTargets(s, h, actionId).length > 0;
 }
@@ -226,6 +240,29 @@ export function act(s: CombatState, a: PlayerAction): CombatEvent[] {
   if (a.actionId === 'attaque') {
     ev.push({ type: 'action', sourceId: h.id, label: CLASSES[h.hero.classId].attack });
     strike(target!, 1);
+    return ev;
+  }
+
+  const remedy = remedyOf(a.actionId);
+  if (remedy) {
+    const t = target as HeroUnit;
+    s.remedies.left--;
+    s.remedies.stock[remedy]!--;
+    s.remedies.used[remedy] = (s.remedies.used[remedy] ?? 0) + 1;
+    ev.push({ type: 'action', sourceId: h.id, label: REMEDIES[remedy].name });
+    if (remedy === 'baume') heal(t, t.maxHp * 0.4, ev);
+    if (remedy === 'antivenin') {
+      t.statuses = t.statuses.filter((x) => x.kind !== 'poison' && x.kind !== 'saignement');
+      ev.push({ type: 'texte', targetId: t.id, text: 'Purgé' });
+      heal(t, t.maxHp * 0.15, ev);
+    }
+    if (remedy === 'tonique') { addStatus(t, 'tonique', 0.25, 2); ev.push({ type: 'texte', targetId: t.id, text: 'Revigoré' }); }
+    if (remedy === 'reveil') {
+      t.hp = Math.round(t.maxHp * 0.3);
+      t.statuses = [];
+      t.acted = true;
+      ev.push({ type: 'releve', targetId: t.id, hp: t.hp });
+    }
     return ev;
   }
 
@@ -388,7 +425,8 @@ export function endRound(s: CombatState): CombatEvent[] {
 export function repeatAction(s: CombatState, a: PlayerAction): PlayerAction | null {
   const h = s.heroes.find((x) => x.id === a.heroId);
   if (!h || h.hp <= 0 || h.acted) return null;
-  const actionId = canUse(s, h, a.actionId) ? a.actionId : 'attaque';
+  // Un remède ne se répète pas tout seul : il serait vite gaspillé.
+  const actionId = !remedyOf(a.actionId) && canUse(s, h, a.actionId) ? a.actionId : 'attaque';
   const targets = validTargets(s, h, actionId);
   if (!targets.length) return null;
   const keep = a.targetId && targets.includes(a.targetId);

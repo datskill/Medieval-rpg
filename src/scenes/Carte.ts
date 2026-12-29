@@ -3,7 +3,7 @@ import { heroKey, npcKey } from '../heroart';
 import { iconKey } from '../icons';
 import { castOf } from '../engine/cast';
 import { enterRegion, gather, recruit } from '../engine/journey';
-import { bridgeClosed, dialogue, finish, goals, npcs, places, storySpawns, talk, type DialogueId, type Npc, type Place } from '../engine/story';
+import { bridgeClosed, dialogue, finish, goals, npcs, places, storySpawns, talk, type DialogueId, type ShopId, type Npc, type Place } from '../engine/story';
 import type { ClassId } from '../engine/types';
 import { BRIDGE_ROW, BUILDINGS, INN_DOOR, ITEMS, MAP_H, MAP_W, NODES, REGIONS, regionAt, SPAWNS, walkable, type Point, type RegionId, type WorldMap } from '../engine/map';
 import { HERO_SPEED, World, type Foe } from '../engine/world';
@@ -179,7 +179,31 @@ export class Carte extends Phaser.Scene {
     this.meeting = null;
     this.world.hero.path = [];
     this.marker.setVisible(false);
-    this.say(talk(npc.id, castOf(travel.journey!)));
+    const id = talk(npc.id, castOf(travel.journey!));
+    // Un commerçant déjà rencontré ouvre directement sa boutique.
+    if ((id === 'forge' || id === 'marche' || id === 'simples') && travel.journey!.story!.met.includes(id)) { this.visit('commerce', { shop: id }); return; }
+    this.say(id);
+  }
+
+  /** Ouvre un écran par-dessus la carte, mise en pause telle quelle. */
+  visit(scene: 'commerce' | 'equipe', data: { shop?: ShopId }) {
+    if (this.leaving) return;
+    this.save();
+    this.keys.clear();
+    this.scene.launch(scene, { ...data, from: 'carte' });
+    this.scene.setVisible(false, 'hud');
+    this.scene.setVisible(false);
+    this.scene.pause('hud');
+    this.scene.pause();
+  }
+  /** Retour d'un de ces écrans. */
+  back() {
+    this.scene.resume('hud');
+    this.scene.setVisible(true, 'hud');
+    this.scene.setVisible(true);
+    this.scene.resume();
+    this.keys.clear();
+    this.hud.draw();
   }
 
   /** Joue un dialogue, puis applique sa conséquence. */
@@ -190,6 +214,7 @@ export class Carte extends Phaser.Scene {
       if (out?.type === 'rejoint') recruit(j, out.mate);
       persistJourney();
       if (out?.type === 'combat') { this.leave('combat', { mode: 'histoire', fight: out.fight }, true); return; }
+      if (out?.type === 'commerce') { this.visit('commerce', { shop: out.shop }); return; }
       if (out?.type === 'metier') { this.hud.openTrade(out.trade, () => { this.save(); this.scene.restart({}); }); return; }
       if (out?.type === 'rejoint') {
         const mate = j.party[j.party.length - 1];

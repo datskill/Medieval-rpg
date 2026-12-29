@@ -11,7 +11,7 @@ const BODY: Record<RaceId, { top: number; head: number; body: number; legs: numb
   lutin: { top: 8, head: 7, body: 6, legs: 3, skin: ['#e8b48a', '#c08760'], hair: ['#c98a3f', '#e6b05c'] },
   fee: { top: 3, head: 6, body: 7, legs: 5, skin: ['#efd9cc', '#cbaea2'], hair: ['#b9c4d6', '#dfe6ee'] },
 };
-type Look = ClassId | 'notable' | 'mere';
+type Look = ClassId | 'notable' | 'mere' | 'forgeron' | 'marchand' | 'nonne';
 
 export function heroRects(race: RaceId, gender: Gender, look: Look): R[] {
   const b = BODY[race];
@@ -23,7 +23,7 @@ export function heroRects(race: RaceId, gender: Gender, look: Look): R[] {
   const by = hy + headH, bh = foot - b.legs - by, bx = cx - Math.floor(b.body / 2);
   const [skin, shade] = b.skin;
   const [hair, hairL] = look === 'mere' ? ['#8d8a88', '#b5b2ae'] : b.hair;
-  const robe = look === 'herboriste' || look === 'notable' || look === 'mere' || (f && look === 'paysan');
+  const robe = look === 'herboriste' || look === 'notable' || look === 'mere' || look === 'nonne' || (f && look === 'paysan');
   const col: Record<Look, [main: string, light: string, trim: string, legs: string]> = {
     paysan: ['#8f7046', '#b08c5a', '#4f3a24', '#5f5140'],
     sergent: ['#2f5f94', '#4d82b8', '#e8c35a', '#5a626b'],
@@ -31,6 +31,9 @@ export function heroRects(race: RaceId, gender: Gender, look: Look): R[] {
     herboriste: ['#a8642f', '#c98348', '#efe0b4', '#6b4427'],
     jongleur: ['#2f7f86', '#efe0b4', '#c8402a', '#2f7f86'],
     notable: ['#6a2f45', '#8d4660', '#e8c35a', '#3a2028'],
+    forgeron: ['#7a3b2a', '#a05a40', '#3a2a22', '#4a3a34'],
+    marchand: ['#3f6f52', '#5f9470', '#e8c35a', '#3a4a3f'],
+    nonne: ['#2b2f3a', '#454b5c', '#e9e4d6', '#1f222a'],
     mere: ['#5f6f7a', '#7f909b', '#efe0b4', '#3f4a52'],
   };
   const [main, light, trim, legs] = col[look];
@@ -51,6 +54,9 @@ export function heroRects(race: RaceId, gender: Gender, look: Look): R[] {
   else if (look === 'jongleur') { r(cx, by, Math.ceil(b.body / 2), bh, light); r(bx, by, b.body, 1, trim); }
   else if (look === 'herboriste') { r(cx - 2, by + 1, 4, foot - by - 3, trim); r(cx - 2, by + 3, 4, 1, main); }
   else if (look === 'notable') { r(bx, by, b.body, 2, '#efe8dc'); r(cx - 1, by + 2, 2, bh, trim); }
+  else if (look === 'forgeron') { r(cx - 3, by + 2, 6, foot - by - 4, '#5c4634'); r(cx - 3, by + 2, 6, 1, '#7d624a'); }
+  else if (look === 'marchand') { r(cx - 1, by, 2, bh, trim); r(bx, by + 2, b.body, 1, trim); }
+  else if (look === 'nonne') { r(cx - 2, by, 4, 3, trim); r(cx, by + 3, 1, 3, '#e8c35a'); r(cx - 1, by + 4, 3, 1, '#e8c35a'); }
   else if (look === 'mere') { r(cx - 2, by + 2, 4, foot - by - 4, trim); }
   if (look !== 'jongleur' && look !== 'mere') r(bx, by + bh - 2, b.body, 1, trim);
 
@@ -100,6 +106,17 @@ export function heroRects(race: RaceId, gender: Gender, look: Look): R[] {
       r(hx - 1, up(hy - 1), b.head + 2, 3, main); r(hx, up(hy - 2), b.head, 2, light); r(hx + b.head - 2, up(hy - 2), 2, 1, trim);
       r(rx, hand - 5, 1, foot - hand + 5, '#4b3323'); r(rx, hand - 6, 1, 1, trim);
       break;
+    case 'forgeron':
+      r(hx - 1, hy + 1, b.head + 2, 1, '#c8402a');
+      r(rx, hand - 6, 1, 8, '#6b4427'); r(rx - 2, up(hand - 9), 5, 4, '#8b949d'); r(rx - 2, up(hand - 9), 5, 1, '#cfd4d8');
+      break;
+    case 'marchand':
+      r(hx - 1, up(hy - 1), b.head + 2, 2, main); r(hx, up(hy - 3), b.head, 2, light); r(hx + 1, up(hy - 3), 1, 2, '#c8402a');
+      r(up(lx - 2), hand - 1, 4, 5, '#a5743f'); r(up(lx - 1), hand - 2, 2, 1, '#e8c35a');
+      break;
+    case 'nonne':
+      r(hx - 1, up(hy - 1), b.head + 2, 3, main); r(hx - 1, hy + 2, 1, 6, main); r(hx + b.head, hy + 2, 1, 6, main); r(hx, hy + 2, b.head, 1, trim); r(hx, hy + 2, 1, 5, trim); r(hx + b.head - 1, hy + 2, 1, 5, trim);
+      break;
     case 'mere':
       r(hx - 1, up(hy - 1), b.head + 2, 3, '#efe0b4'); r(hx - 1, hy + 2, 1, 4, '#efe0b4'); r(hx + b.head, hy + 2, 1, 4, '#efe0b4');
       break;
@@ -119,6 +136,9 @@ export function heroKey(scene: Phaser.Scene, h: Pick<Hero, 'id' | 'race' | 'gend
 }
 export function npcKey(scene: Phaser.Scene, id: string, heroRace: RaceId = 'humain'): string {
   if (id === 'mere') return ensure(scene, heroRace, 'f', 'mere');
+  if (id === 'forge') return ensure(scene, 'humain', 'f', 'forgeron');
+  if (id === 'marche') return ensure(scene, 'lutin', 'm', 'marchand');
+  if (id === 'simples') return ensure(scene, 'humain', 'f', 'nonne');
   return id === 'consul' ? ensure(scene, 'humain', 'm', 'notable') : id;
 }
 export const RACE_IDS = Object.keys(RACES) as RaceId[];

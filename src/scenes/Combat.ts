@@ -6,6 +6,7 @@ import { CLASSES, className, describeStatus, ENCOUNTERS, findSpell, MONSTERS, sp
 import { createHero, equip, learnTrade, levelUp } from '../engine/progression';
 import type { CombatEvent, CombatState, EnemyUnit, HeroUnit, PlayerAction } from '../engine/types';
 import { condition, fleeFight, itemLine, loseFight, pendingLevels, spawnFight, winFight, xpGain } from '../engine/journey';
+import { baseOf, gearText, RARITY, REMEDIES, REMEDY_IDS } from '../engine/gear';
 import { castOf } from '../engine/cast';
 import { regionAt, SPAWNS, type Spawn } from '../engine/map';
 import { fightWon, storyFight, storyXp, type FightId } from '../engine/story';
@@ -59,6 +60,7 @@ export class Combat extends Phaser.Scene {
   private tip!: Tooltip;
   private actions: Button[] = [];
   private swaps: Button[] = [];
+  private remedyBtn: Button | null = null;
   private repeatBtn!: Button;
   private endBtn!: Button;
   private heroId = '';
@@ -110,6 +112,7 @@ export class Combat extends Phaser.Scene {
     this.prompt = text(this, W / 2, 941, '', 26, T.parchment, { align: 'center' }).setOrigin(0.5);
     for (let i = 0; i < 3; i++) this.actions.push(new Button(this, 14 + i * 233, 962, 226, 146, () => this.choose(i), 24, 'dessus', (show) => this.actionInfo(i, show)));
     for (let i = 0; i < 2; i++) this.swaps.push(new Button(this, 247 + i * 233, 1116, 226, 64, () => this.openSwap(i as 0 | 1), 24));
+    this.remedyBtn = this.spawn && j!.story ? new Button(this, 14, 1116, 226, 64, () => this.openRemedies(), 24) : null;
     this.repeatBtn = new Button(this, 14, 1190, 340, 78, () => void this.repeat(), 29);
     this.endBtn = new Button(this, 366, 1190, 340, 78, () => void this.finishRound(), 29);
 
@@ -294,7 +297,7 @@ export class Combat extends Phaser.Scene {
     const h = this.hero;
     const free = !this.busy && !!h && !h.acted && h.hp > 0;
     this.prompt.setText(this.busy || !h ? '' : this.pending
-      ? `${this.pending === 'attaque' ? CLASSES[h.hero.classId].attack : findSpell(this.pending).name} : choisis une cible`
+      ? `${this.actionName(h, this.pending)} : choisis une cible`
       : `${h.name}, ${className(h.hero).toLowerCase()} : choisis une action`);
     this.prompt.setColor(this.pending ? T.gold : T.parchment);
     if (h) {
@@ -313,6 +316,8 @@ export class Combat extends Phaser.Scene {
       const known = Object.keys(h.hero.ranks).length;
       this.swaps.forEach((b) => b.set({ title: 'Changer', enabled: free && known > 2, tone: 'dark' }));
     }
+    const kit = REMEDY_IDS.reduce((n, id) => n + (s.remedies.stock[id] ?? 0), 0);
+    this.remedyBtn?.set({ title: s.remedies.left ? `Remèdes (${kit})` : 'Remèdes épuisés', enabled: free && kit > 0 && s.remedies.left > 0, tone: 'dark' });
     this.repeatBtn.set({ title: 'Répéter le tour', enabled: !this.busy && this.last.length > 0, tone: 'dark' });
     this.endBtn.set({ title: 'Finir le tour', enabled: !this.busy, tone: 'red' });
   }
@@ -351,7 +356,11 @@ export class Combat extends Phaser.Scene {
   private choose(i: number) {
     const h = this.hero;
     if (!h || this.busy || this.overlay) return;
-    const id = ['attaque', ...h.hero.slots][i];
+    this.prepare(h, ['attaque', ...h.hero.slots][i]);
+  }
+
+  /** Lance une action, ou attend que le joueur désigne sa cible. */
+  private prepare(h: HeroUnit, id: string) {
     if (!canUse(this.s, h, id)) return;
     if (this.pending === id) { this.pending = null; this.refresh(); return; }
     const list = validTargets(this.s, h, id);
@@ -403,6 +412,29 @@ export class Combat extends Phaser.Scene {
       }));
     });
     box.add(new Button(this, 230, top + 108 + known.length * 116, 260, 80, close, 28).set({ title: 'Fermer', tone: 'dark' }));
+    this.overlay = box;
+  }
+
+  private actionName(h: HeroUnit, id: string) {
+    if (id === 'attaque') return CLASSES[h.hero.classId].attack;
+    const remedy = REMEDY_IDS.find((r) => id === `remede:${r}`);
+    return remedy ? REMEDIES[remedy].name : findSpell(id).name;
+  }
+
+  private openRemedies() {
+    const h = this.hero;
+    if (!h || this.busy || this.overlay) return;
+    this.pending = null;
+    this.tip.hide();
+    const { left, stock } = this.s.remedies;
+    const list = REMEDY_IDS.filter((id) => stock[id]);
+    const { box, top } = modal(this, 270 + list.length * 116, 'Remèdes');
+    const close = () => { box.destroy(); this.overlay = null; this.refresh(); };
+    box.add(text(this, W / 2, top + 88, `${h.name} y passera son action. Encore ${left} dans ce combat.`, 25, T.dim).setOrigin(0.5, 0));
+    list.forEach((id, i) => box.add(new Button(this, 56, top + 140 + i * 116, W - 112, 106, () => { close(); this.prepare(h, `remede:${id}`); }, 30).set({
+      title: `${REMEDIES[id].name} x${stock[id]}`, sub: REMEDIES[id].text, icon: iconKey(id), enabled: canUse(this.s, h, `remede:${id}`),
+    })));
+    box.add(new Button(this, 230, top + 156 + list.length * 116, 260, 80, close, 28).set({ title: 'Fermer', tone: 'dark' }));
     this.overlay = box;
   }
 
@@ -538,7 +570,7 @@ export class Combat extends Phaser.Scene {
       else this.scene.start('auberge-menu');
     };
     const { box, top } = modal(this, 500, this.trial ? "Fin de l'essai" : win ? 'Victoire' : 'Défaite');
-    box.add(text(this, W / 2, top + 104, lines.join('\n\n'), 28, T.parchment, { align: 'center', wordWrap: { width: W - 140 }, lineSpacing: -2 }).setOrigin(0.5, 0));
+    box.add(text(this, W / 2, top + 104, lines.join(lines.length > 3 ? '\n' : '\n\n'), 28, T.parchment, { align: 'center', wordWrap: { width: W - 140 }, lineSpacing: -2 }).setOrigin(0.5, 0));
     box.add(new Button(this, 160, top + 394, 400, 80, leave, 32).set({ title: this.trial ? 'Revenir au bourg' : this.spawn && win ? 'Reprendre la route' : "Retour à l'auberge", tone: 'red' }));
     this.overlay = box;
   }
@@ -571,7 +603,7 @@ export class Combat extends Phaser.Scene {
   private settleJourney(spawn: Spawn, win: boolean): string[] {
     const j = travel.journey!;
     if (!win) {
-      const { lost, levels } = loseFight(j);
+      const { lost, levels } = loseFight(j, this.s);
       persistJourney();
       return [
         `Des paysans ${j.party.length > 1 ? "ont ramené l'équipe" : "t'ont ramené"} au bourg.${lost ? ` ${lost} denier${lost > 1 ? 's' : ''} en moins.` : ''}`,
@@ -591,6 +623,7 @@ export class Combat extends Phaser.Scene {
     const loot = itemLine(r.items);
     const lines = [`+${r.xp} expérience${r.coins ? `, +${r.coins} denier${r.coins > 1 ? 's' : ''}` : ''}`];
     if (loot) lines.push(loot);
+    for (const g of r.gear) lines.push(`${baseOf(g).name}, ${RARITY[g.rarity].toLowerCase()} (${gearText(g)})`);
     if (spawn.boss) lines.push(`La rivière se tait enfin, après ${j.nights} nuit${j.nights > 1 ? 's' : ''}. C'est la fin de ce prototype. Bravo !`);
     else if (r.levels) lines.push("Niveau gagné ! Dors à l'auberge pour le valider.");
     return lines;

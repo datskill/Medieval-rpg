@@ -1,8 +1,10 @@
 import { MONSTERS, RACES, CLASSES, MAX_LEVEL } from './data';
 import { FARM, ITEMS, NODES, regionAt, START, type ItemId, type Point, type RegionId, type Spawn } from './map';
 import { createHero, createParty, heroMaxHp, levelUp } from './progression';
+import { isBase, starterGear } from './gear';
+import { heavyHands, newStall, randomGear, stow, type Stall } from './town';
 import { isValidStory, newStory, type Story } from './story';
-import type { CombatState, Fight, Gender, Hero, MonsterId, PartyCondition, RaceId } from './types';
+import type { CombatState, Fight, Gender, Hero, MonsterId, PartyCondition, RaceId, RemedyId, Gear } from './types';
 
 /** Réglages du voyage, à ajuster pendant les tests. */
 export const RULES = {
@@ -41,6 +43,12 @@ export interface Journey {
   trip: { meals: number; camped: boolean; regions: RegionId[]; defeated: string[]; gathered: string[]; fights: number };
   nights: number;
   finished: boolean;
+  /** Équipement non porté, dans le sac puis au coffre. */
+  gear: Gear[];
+  gearChest: Gear[];
+  remedies: Partial<Record<RemedyId, number>>;
+  /** Étal du marché, renouvelé chaque nuit. */
+  stall: Stall;
   /** Absent en exploration libre. */
   story?: Story;
 }
@@ -48,11 +56,13 @@ export interface Journey {
 const freshTrip = (): Journey['trip'] => ({ meals: 0, camped: false, regions: ['bourg'], defeated: [], gathered: [], fights: 0 });
 
 export function newJourney(party = createParty()): Journey {
-  return {
+  const j: Journey = {
     version: 1, party, xp: 0, coins: RULES.startCoins, rations: RULES.startRations, fatigue: 0,
     hp: Object.fromEntries(party.map((h) => [h.id, heroMaxHp(h)])),
     dish: null, drink: null, bag: {}, chest: {}, pos: { ...START }, trip: freshTrip(), nights: 0, finished: false,
+    gear: [], gearChest: [], remedies: {}, stall: { gear: [], goods: {} },
   };
+  return j;
 }
 
 /** Nouvelle partie du chapitre 1 : un héros seul, sans métier, devant la ferme. */
@@ -61,11 +71,30 @@ export function newChapter(name: string, race: RaceId, gender: Gender): Journey 
   return { ...j, coins: 8, rations: 6, pos: { ...FARM }, story: newStory() };
 }
 
+/** Le héros vient d'apprendre son métier : équipement de base, et le marché ouvre. */
+export function outfit(j: Journey) {
+  j.party[0].gear = starterGear(j.party[0].classId);
+  j.hp[j.party[0].id] = maxHpOf(j, j.party[0]);
+  j.stall = newStall(j, Math.random);
+}
+
+/** Complète une partie commencée avant l'arrivée de l'équipement. */
+export function upgradeSave(j: Journey): Journey {
+  j.gear ??= []; j.gearChest ??= []; j.remedies ??= {};
+  if (j.story) {
+    j.story.met ??= [];
+    for (const h of j.party) if (!h.gear) h.gear = starterGear(h.classId);
+  }
+  j.stall ??= j.story && j.party[0].classId !== 'paysan' ? newStall(j, Math.random) : { gear: [], goods: {} };
+  return j;
+}
+
 /** Un compagnon rejoint l'équipe, au niveau du héros et en pleine forme. */
 export function recruit(j: Journey, id: string) {
   const mate = createParty().find((h) => h.id === id);
   if (!mate || j.party.some((h) => h.id === id) || j.party.length >= 4) return;
   while (mate.level < j.party[0].level) levelUp(mate);
+  mate.gear = starterGear(mate.classId);
   j.party.push(mate);
   j.hp[id] = maxHpOf(j, mate);
 }
@@ -73,11 +102,12 @@ export function recruit(j: Journey, id: string) {
 export function isValidJourney(x: unknown): x is Journey {
   const j = x as Journey;
   const nums = [j?.xp, j?.coins, j?.rations, j?.fatigue, j?.nights, j?.pos?.x, j?.pos?.y];
-  return !!j && j.version === 1 && nums.every((n) => Number.isFinite(n)) && !!j.bag && !!j.chest && !!j.hp && !!j.trip
+  const gearOk = (g: unknown) => !g || (Array.isArray(g) && g.every((x: Gear) => isBase(x?.base) && Array.isArray(x.bonuses)));
+  return !!j && gearOk(j.gear) && gearOk(j.gearChest) && j.version === 1 && nums.every((n) => Number.isFinite(n)) && !!j.bag && !!j.chest && !!j.hp && !!j.trip
     && Array.isArray(j.trip.defeated) && Array.isArray(j.trip.gathered) && Array.isArray(j.trip.regions)
     && Array.isArray(j.party) && j.party.length >= 1 && j.party.length <= 4
     && (!j.story || isValidStory(j.story))
-    && j.party.every((h) => !!CLASSES[h?.classId] && !!RACES[h.race] && h.level >= 1 && h.level <= MAX_LEVEL
+    && j.party.every((h) => !!CLASSES[h?.classId] && gearOk(Object.values(h.gear ?? {})) && !!RACES[h.race] && h.level >= 1 && h.level <= MAX_LEVEL
       && Array.isArray(h.slots) && h.slots.every((id) => !!h.ranks?.[id]));
 }
 
@@ -115,7 +145,7 @@ function healAll(j: Journey, part: number) {
 }
 
 export const condition = (j: Journey): PartyCondition => ({
-  hp: { ...j.hp }, maxHp: maxHpMult(j), dealt: j.dish === 'gibier' ? 1.05 : 1, healing: j.drink === 'hypocras' ? 1.05 : 1,
+  hp: { ...j.hp }, maxHp: maxHpMult(j), dealt: j.dish === 'gibier' ? 1.05 : 1, healing: j.drink === 'hypocras' ? 1.05 : 1, remedies: { ...j.remedies },
 });
 
 /** Première entrée dans une région depuis la dernière nuit : le voyage fatigue. */
@@ -167,6 +197,7 @@ function wakeUp(j: Journey): number {
   j.fatigue = 0;
   j.trip = freshTrip();
   j.nights++;
+  if (j.story && j.party[0].classId !== 'paysan') j.stall = newStall(j, Math.random);
   for (const h of j.party) j.hp[h.id] = maxHpOf(j, h);
   return gained;
 }
@@ -199,7 +230,7 @@ export const bagSlotsUsed = (bag: Bag) => Object.values(bag).reduce((n, q) => n 
 export function addItem(j: Journey, id: ItemId, n: number) {
   for (let i = 0; i < n; i++) {
     const next = { ...j.bag, [id]: (j.bag[id] ?? 0) + 1 };
-    if (bagSlotsUsed(next) <= RULES.bagSlots) j.bag = next;
+    if (bagSlotsUsed(next) + j.gear.length <= RULES.bagSlots) j.bag = next;
     else j.chest[id] = (j.chest[id] ?? 0) + 1;
   }
 }
@@ -220,7 +251,7 @@ export function gather(j: Journey, nodeId: string, rng: () => number): { item: I
   const node = NODES.find((x) => x.id === nodeId);
   if (!node || j.trip.gathered.includes(nodeId)) return null;
   j.trip.gathered.push(nodeId);
-  const n = 1 + Math.floor(rng() * 3);
+  const n = 1 + Math.floor(rng() * 3) + (node.item === 'fer' ? heavyHands(j) : 0);
   addItem(j, node.item, n);
   return { item: node.item, n };
 }
@@ -250,11 +281,15 @@ const LOOT: Record<MonsterId, { items: [ItemId, number][]; coins: [number, numbe
   noye: { items: [['vase', 0.5], ['perle', 0.35]], coins: [1, 3], xp: 20 },
 };
 
-export interface Reward { xp: number; coins: number; items: Bag; levels: number }
+export interface Reward { xp: number; coins: number; items: Bag; levels: number; gear: Gear[] }
 
 function settle(j: Journey, s: CombatState) {
   for (const h of s.heroes) j.hp[h.id] = Math.max(1, h.hp);
   j.trip.fights++;
+  for (const [id, n] of Object.entries(s.remedies.used) as [RemedyId, number][]) {
+    j.remedies[id] = (j.remedies[id] ?? 0) - n;
+    if (j.remedies[id]! <= 0) delete j.remedies[id];
+  }
 }
 
 /** Un humain dans l'équipe : +10 % d'expérience. */
@@ -266,12 +301,22 @@ export function winFight(j: Journey, spawn: Spawn, s: CombatState, rng: () => nu
   addFatigue(j, j.drink === 'cervoise' ? RULES.fatigueFight - 2 : RULES.fatigueFight);
   j.trip.defeated.push(spawn.id);
   const luck = j.party.some((h) => h.race === 'lutin') ? 0.1 : 0;
-  const r: Reward = { xp: 0, coins: 0, items: {}, levels: 0 };
+  const r: Reward = { xp: 0, coins: 0, items: {}, levels: 0, gear: [] };
   for (const m of spawn.monsters) {
     const l = LOOT[m];
     r.xp += Math.round(l.xp * (1 + 0.45 * (spawn.level - 1)));
     r.coins += l.coins[0] + Math.floor(rng() * (l.coins[1] - l.coins[0] + 1));
     for (const [id, chance] of l.items) if (rng() < chance + luck) r.items[id] = (r.items[id] ?? 0) + 1;
+  }
+  if (r.items.peau) r.items.peau += heavyHands(j);
+  // L'équipement n'existe que dans l'histoire. Les combats du récit en donnent toujours.
+  if (j.story && j.party[0].classId !== 'paysan') {
+    const told = spawn.id.startsWith('histoire-');
+    if (told || rng() < 0.22 + luck) {
+      const g = randomGear(j, spawn.level >= 6 ? 3 : spawn.level >= 3 ? 2 : 1, rng, [0.32, 0.08], spawn.id === 'histoire-lames' ? 1 : 0);
+      stow(j, g);
+      r.gear.push(g);
+    }
   }
   r.xp = xpGain(j, r.xp);
   j.xp += r.xp;
@@ -288,7 +333,8 @@ export function fleeFight(j: Journey, s: CombatState) {
 }
 
 /** Défaite : réveil à l'auberge, avec un peu d'argent en moins. */
-export function loseFight(j: Journey): { lost: number; levels: number } {
+export function loseFight(j: Journey, s?: CombatState): { lost: number; levels: number } {
+  if (s) settle(j, s);
   const lost = Math.floor(j.coins * RULES.defeatLoss);
   j.coins -= lost;
   j.pos = { ...START };

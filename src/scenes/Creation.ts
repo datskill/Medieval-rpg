@@ -11,11 +11,11 @@ const NAMES: Record<Gender, string[]> = {
   m: ['Arnaut', 'Bertran', 'Guilhem', 'Jaufre', 'Pons', 'Ramon', 'Sicart'],
 };
 const TRAITS: Record<RaceId, string> = {
-  humain: "+10 % d'expérience",
-  nain: 'Objets en métal de meilleure qualité (atelier à venir)',
-  geant: '+10 % de PV, mais mange double',
-  lutin: '+10 % de chances de butin',
-  fee: "Poisons et affaiblissements plus courts d'un tour",
+  humain: "+10 % d'expérience, meilleurs prix au marché",
+  nain: '20 % de chances de mieux réussir le métal à la forge',
+  geant: '+10 % de PV, récolte plus lourde, mais mange double',
+  lutin: '+10 % de butin, habile aux tenues et accessoires',
+  fee: 'Poisons plus courts, remèdes parfois en plus',
 };
 /** Lettres, espaces, apostrophes et tirets ; 12 caractères au plus. */
 export const cleanName = (v: string) => v.replace(/[^\p{L}' -]/gu, '').replace(/\s+/g, ' ').trimStart().slice(0, 12);
@@ -93,7 +93,7 @@ export class Creation extends Phaser.Scene {
       const x = 20 + i * 137, on = id === this.race;
       frame(g, x, 350, 132, 172, on ? C.line : C.panel, on ? C.gold : C.ink, on ? 6 : 4);
       put(this.add.image(x + 66, 424, heroKey(this, { id: 'heros', race: id, gender: this.gender, classId: 'paysan' })).setScale(4.6));
-      put(text(this, x + 66, 484, RACES[id].name, id === 'geant' ? 21 : 26).setOrigin(0.5, 0));
+      put(text(this, x + 66, 484, RACES[id].name, id === 'geant' ? 19 : 26).setOrigin(0.5, 0));
       put(this.add.zone(x, 350, 132, 172).setOrigin(0).setInteractive({ useHandCursor: true })).on('pointerup', () => { this.race = id; this.draw(); });
     });
 

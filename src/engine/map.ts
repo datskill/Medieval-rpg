@@ -18,10 +18,11 @@ export const REGIONS: Record<RegionId, { name: string; hint: string }> = {
 export const regionAt = (y: number): RegionId => (y >= 44 ? 'bourg' : y >= 34 ? 'chemin' : y >= 17 ? 'foret' : 'riviere');
 
 export interface Point { x: number; y: number }
-export interface Building extends Point { kind: 'auberge' | 'maison' | 'chapelle' | 'puits' | 'ferme'; w: number; h: number }
+export interface Building extends Point { kind: 'auberge' | 'maison' | 'chapelle' | 'puits' | 'ferme' | 'forge' | 'etal'; w: number; h: number }
 export const BUILDINGS: Building[] = [
   { kind: 'auberge', x: 22, y: 46, w: 6, h: 4 },
-  { kind: 'maison', x: 12, y: 46, w: 4, h: 3 },
+  { kind: 'forge', x: 12, y: 46, w: 4, h: 3 },
+  { kind: 'etal', x: 17, y: 46, w: 2, h: 1 },
   { kind: 'maison', x: 7, y: 50, w: 4, h: 3 },
   { kind: 'maison', x: 30, y: 51, w: 4, h: 3 },
   { kind: 'chapelle', x: 12, y: 52, w: 4, h: 4 },
@@ -76,6 +77,7 @@ export const SPAWNS: Spawn[] = [
 /** Personnages et lieux de l'histoire, voir story.ts. Gardés libres d'obstacles. */
 export const STORY_SPOTS: Point[] = [
   { x: 29, y: 45 }, { x: 18, y: 52 }, { x: 23, y: 44 }, { x: 11, y: 50 }, { x: 28, y: 52 }, { x: 26, y: 51 },
+  { x: 11, y: 48 }, { x: 18, y: 48 }, { x: 10, y: 54 },
   { x: 26, y: 34 }, { x: 14, y: 38 }, { x: 12, y: 30 }, { x: 25, y: 28 }, { x: 31, y: 32 }, { x: 19, y: 20 },
 ];
 

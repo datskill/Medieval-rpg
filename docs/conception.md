@@ -28,6 +28,20 @@ La race se choisit à la création du héros. Elle modifie trois caractéristiqu
 | Lutin | -20 % | +20 % | 0 | +10 % de chances de butin |
 | Sang-fée | -10 % | -10 % | +20 % | Affaiblissements plus courts d’un tour ; perd 10 % d’Esprit en armure de fer |
 
+### Avantages d’artisanat
+
+Chaque race aide au bourg ou à la récolte. L’avantage vaut pour toute l’équipe et se cumule si deux personnages partagent la même race.
+
+| Race | Avantage |
+| --- | --- |
+| Humain | 15 % de mieux sur les prix, à l’achat comme à la vente |
+| Nain | 20 % de chances d’obtenir la rareté au-dessus sur le métal |
+| Sang-de-géant | Un minerai ou une peau de plus à chaque récolte |
+| Lutin | 20 % de chances d’obtenir la rareté au-dessus sur les tenues légères et les accessoires |
+| Sang-fée | 25 % de chances de préparer un remède de plus |
+
+Sur un objet déjà rare, le coup de chance rend la moitié des matériaux.
+
 ### Descriptifs affichés en jeu
 
 **Humain.** « Ni le plus fort, ni le plus habile, mais il apprend vite. Partout chez lui, ou presque. » À l’aise dans toutes les classes.
@@ -236,7 +250,26 @@ Les meilleurs objets se fabriquent ; les monstres donnent surtout des matériaux
 | Épique | 3 | Atelier, avec un matériau de boss |
 | Légendaire | 3 et un effet unique | Atelier, avec une relique de fin de chapitre |
 
-Quatre métiers couvrent les besoins : forge (armes, armures), cuir et tissu (tenues), herboristerie (remèdes) et cuisine (provisions). Les recettes s’obtiennent chez les marchands, par les quêtes et dans les donjons.
+L’arme dépend du métier. Tenues et accessoires sont libres, mais les armures de fer coûtent de l’Adresse et de l’Esprit.
+
+### Le bourg
+
+- **Forge (Bérengère) :** armes, tenues et accessoires, cuir compris. La fabrication réussit toujours, et le joueur choisit la rareté et les bonus. Elle peut aussi améliorer un objet d’une rareté.
+- **Marché (Estève) :** achat et vente. L’étal change après chaque nuit.
+- **Jardin des simples (sœur Agnès) :** remèdes préparés par deux.
+
+Le butin a des bonus tirés au hasard, toujours utiles à quelqu’un de l’équipe. Les objets de niveau supérieur se fabriquent à partir des niveaux 3 et 6.
+
+### Remèdes en combat
+
+Trois au plus par combat, et chacun prend l’action d’un personnage.
+
+| Remède | Effet | Plantes |
+| --- | --- | --- |
+| Baume | Rend 40 % des PV à un allié | 2 sauges |
+| Antivenin | Dissipe poison et saignement, rend 15 % des PV | 1 sauge, 1 racine |
+| Tonique | +25 % de dégâts pendant 2 tours | 2 racines |
+| Sels forts | Relève un allié avec 30 % de PV | 1 sauge, 1 fleur de vase |
 
 ### Sac et coffre
 
@@ -341,7 +374,7 @@ Elle contient le chapitre 1 complet, soit une à deux heures de jeu visées, et 
 | Monstres | 6 et 2 boss |  |
 | Quêtes | 6 étapes principales, 3 secondaires |  |
 | Raretés | Commun, peu commun, rare | Épique, légendaire |
-| Métiers | Forge, herboristerie | Cuir et tissu, cuisine |
+| Métiers | Forge (cuir compris), herboristerie | Cuisine |
 | Stockage | Sac de l’équipe et coffre |  |
 | Donjon | La mine, dessinée à la main | Génération aléatoire, Souterrains |
 | Sauvegarde | Automatique dans le navigateur, avec export en fichier | Compte en ligne |

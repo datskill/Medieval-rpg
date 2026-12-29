@@ -15,7 +15,7 @@ Un paysan devient quelqu'un grâce à un métier, dans une France du XIIIe sièc
 
 ## État du projet
 
-Étape 4 de la feuille de route : le chapitre 1, en trois lots. Le premier est jouable : création du héros, prologue, choix du métier, trois compagnons à convaincre et leurs enquêtes. Les prototypes de combat et d'exploration restent accessibles depuis le titre.
+Étape 4 de la feuille de route : le chapitre 1, en trois lots. Les deux premiers sont jouables : l'histoire du héros jusqu'aux gardes de la mine, puis l'équipement, la forge, le marché et l'herboristerie. Les prototypes de combat et d'exploration restent accessibles depuis le titre.
 
 Règles, chapitre 1 et feuille de route : [docs/conception.md](docs/conception.md)
 
@@ -37,6 +37,8 @@ npm run build    # un seul fichier : dist/index.html
   - `map.ts` : carte, monstres et plantes placés dessus, recherche de chemin
   - `world.ts` : déplacement de l'équipe et comportement des monstres
   - `story.ts` : étapes, personnages et dialogues du chapitre 1
+  - `gear.ts` : objets, bonus, raretés, recettes et remèdes
+  - `town.ts` : forge, marché, herboristerie et avantages des races
   - `journey.ts` : fatigue, repos, expérience, sac et coffre
 - `src/scenes` : titre, création du héros, carte, auberge et combat, avec [Phaser](https://phaser.io)
 - `src/art.ts`, `src/heroart.ts`, `src/mapart.ts` et `src/icons.ts` : sprites, décors et icônes provisoires, dessinés par le code
