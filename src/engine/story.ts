@@ -6,7 +6,17 @@ export type Stage = 'panier' | 'consul' | 'metier' | 'enquetes' | 'synthese' | '
 const STAGES: Stage[] = ['panier', 'consul', 'metier', 'enquetes', 'synthese', 'lames', 'fin'];
 
 export type MateId = 'aubree' | 'gaucelm' | 'melisende' | 'peirol';
-export type NpcId = MateId | 'mere' | 'consul';
+export type ShopId = 'forge' | 'marche' | 'simples';
+/** Quêtes d'introduction : les commerces, et l'auberge. */
+export type SideId = ShopId | 'auberge';
+export type NpcId = MateId | 'mere' | 'consul' | ShopId;
+export const SHOPS: { id: ShopId; name: string; pos: Point }[] = [
+  { id: 'forge', name: 'Bérengère', pos: { x: 11, y: 48 } },
+  { id: 'marche', name: 'Estève', pos: { x: 18, y: 48 } },
+  { id: 'simples', name: 'Sœur Agnès', pos: { x: 10, y: 54 } },
+];
+/** Les commerces ouvrent une fois le métier choisi. */
+export const shopsOpen = (s: Story) => !['panier', 'consul', 'metier'].includes(s.stage);
 export type CaseState = 'attente' | 'encours' | 'faite';
 export type PlaceId = 'panier' | `cas-${MateId}` | 'lames';
 
@@ -15,9 +25,14 @@ export interface Story {
   cases: Record<MateId, CaseState>;
   /** Dialogues à jouer dès le retour sur la carte. Sauvegardés, donc jamais perdus. */
   queue: DialogueId[];
+  /** Avancement des quêtes d'introduction, voir side.ts. */
+  side: Partial<Record<SideId, number>>;
+  lastSide?: SideId;
+  /** Explications déjà données : fatigue, puis épuisement. */
+  tips?: ('fatigue' | 'epuise')[];
 }
 export const newStory = (): Story => ({
-  stage: 'panier', cases: { aubree: 'attente', gaucelm: 'attente', melisende: 'attente', peirol: 'attente' }, queue: ['intro'],
+  stage: 'panier', cases: { aubree: 'attente', gaucelm: 'attente', melisende: 'attente', peirol: 'attente' }, queue: ['intro'], side: {},
 });
 export const isValidStory = (s: Story) => STAGES.includes(s?.stage) && !!s.cases && MATES.every((m) => !!s.cases[m.id]) && Array.isArray(s.queue);
 
@@ -47,6 +62,7 @@ export function npcs(c: Cast): Npc[] {
     { id: 'mere', name: 'Mère', pos: { x: 29, y: 45 } },
     { id: 'consul', name: 'Consul', pos: { x: 18, y: 52 } },
   ];
+  for (const s of SHOPS) list.push({ id: s.id, name: s.name, pos: s.pos });
   for (const m of MATES) if (!c.partyIds.includes(m.id)) list.push({ id: m.id, name: m.name, pos: m.pos });
   return list;
 }
@@ -119,8 +135,9 @@ export function storyFight(id: FightId, c: Cast): Spawn {
 
 // ---------- Dialogues ----------
 
-export type Speaker = 'heros' | 'recit' | NpcId;
+export type Speaker = 'heros' | 'recit' | 'aubergiste' | NpcId;
 export type DialogueId =
+  | `ferme-${ShopId}` | 'q-forge-0' | 'q-forge-1' | 'q-forge-2' | 'q-forge-3' | 'q-marche-0' | 'q-marche-1' | 'q-marche-2' | 'q-marche-3' | 'q-simples-0' | 'q-simples-1' | 'q-simples-2' | 'q-auberge-0' | 'q-auberge-1'
   | 'intro' | 'mere' | 'lieu-panier' | 'fin-panier' | 'consul-attente' | 'consul' | 'metier-choisi' | 'synthese-appel' | 'synthese' | 'lieu-lames' | 'fin-lames'
   | `metier-${MateId}` | `cas-${MateId}` | `lieu-${MateId}` | `fin-${MateId}` | `occupe-${MateId}` | `reste-${MateId}` | `avant-${MateId}`;
 
@@ -202,9 +219,82 @@ export function dialogue(id: DialogueId, c: Cast): Beat[] {
         paysan: '',
       }[c.trade]),
       L('heros', "Je n'irai pas loin seul" + e + '. Les trois autres accepteront peut-être de m\'aider.'),
-      L('recit', 'Pense à passer à l\'auberge : on y dort, on y mange et on y choisit ses sorts.'),
+      L('recit', "L'auberge sert à dormir et à choisir ses sorts. Et une étoile bleue signale une quête secondaire : la forge, le marché, le jardin."),
     ];
 
+    case 'q-forge-0': return [
+      L('forge', "Bérengère. Le fer, le cuir, je travaille tout ce qui résiste. Tu veux une pièce à ta taille ? Alors apprends."),
+      ask(
+        ["Je n'ai jamais tenu un marteau.", L('forge', "Tant mieux. Tu n'as pas de mauvaises habitudes.")],
+        ["Par quoi on commence ?", L('forge', "Par la matière. Toujours.")],
+      ),
+      L('forge', "Rapporte-moi un minerai de fer. Il en sort de terre au bord des champs, vers l'est."),
+    ];
+    case 'q-forge-1': return [
+      L('forge', "Du bon minerai. Il ira dans mes clous. En échange, voilà de quoi fabriquer ta première pièce."),
+      L('forge', "Choisis l'objet, regarde ce qu'il coûte, et frappe. Rien ne casse jamais, ici."),
+    ];
+    case 'q-forge-2': return [
+      L('forge', "Pas mal, pour une première. C'est du commun : solide, et rien de plus."),
+      L('forge', "Pour faire mieux, entasser du fer ne suffit pas. Il faut un éclat d'argent, un par pièce. Tiens, en voilà un."),
+      L('forge', "Améliore une pièce avec, et choisis ce qu'elle t'apporte. Les routiers en ont parfois sur eux, et le minerai aussi."),
+    ];
+    case 'q-forge-3': return [
+      L('forge', "Peu commun, et fait pour toi. Tu sais presque tout ce que je sais."),
+      L('heros', 'Presque ?'),
+      L('forge', "Mon maître parlait d'un travail plus fin encore, trempé dans une larme de drac. Je n'en ai jamais vu. Personne n'en a vu."),
+    ];
+    case 'q-marche-0': return [
+      L('marche', "Estève, marchand honnête ! C'est écrit sur la charrette. Dis-moi, tu as de bonnes jambes ?"),
+      ask(
+        ["Ça dépend pour quoi.", L('marche', "Pour un sac de sel. Rien d'illégal. Cette fois.")],
+        ["Combien tu paies ?", L('marche', "Ha ! Toi, tu iras loin. On verra ça à ton retour.")],
+      ),
+      L('marche', "Ce sel est pour la ferme de ta mère, à l'est du bourg. Livre-le, et je t'apprends à faire affaire."),
+    ];
+    case 'q-marche-1': return [
+      L('mere', "Du sel ? Enfin ! Estève l'avait promis pour la Saint-Jean."),
+      L('mere', "Prends ces deux peaux et cette étoffe. Vends-les-lui, et ne le laisse pas te raconter sa vie."),
+    ];
+    case 'q-marche-2': return [
+      L('marche', "Livré, et sans trou dans le sac ! Bien. Maintenant, les affaires."),
+      L('marche', "Vends-moi ce que tu as en trop, ou achète ce qui te manque. L'étal change chaque matin."),
+    ];
+    case 'q-marche-3': return [
+      L('marche', "Topé ! Et voilà pour ta course : douze deniers. Ne le répète pas, on me prendrait pour quelqu'un de généreux."),
+    ];
+    case 'q-simples-0': return [
+      L('simples', "Je suis sœur Agnès. Je soigne avec ce que Dieu fait pousser, et ma réserve est vide."),
+      ask(
+        ["Que te faut-il ?", L('simples', "Peu de chose. Deux sauges, et quelqu'un qui n'ait pas peur de se baisser.")],
+        ["On t'a volé tes plantes ?", L('simples', "On me les a demandées. Quatre familles pleurent, ces temps-ci.")],
+      ),
+      L('simples', "Rapporte-moi deux sauges. Elles aiment le bord des champs, au nord du bourg."),
+    ];
+    case 'q-simples-1': return [
+      L('simples', "Elles sont belles. On les broie, on ajoute un peu de graisse, et cela fait un baume."),
+      L('simples', "Prépare-le toi-même. Les mains retiennent mieux que les oreilles."),
+    ];
+    case 'q-simples-2': return [
+      L('simples', "Trois remèdes par combat, pas davantage. Et qui soigne ne frappe pas : choisis ton moment."),
+      L('simples', "Prends aussi un antivenin et des sels forts, pour les mauvais jours. Que Dieu te garde."),
+    ];
+    case 'q-auberge-0': return [
+      L('aubergiste', "Entre donc ! Ermessinde, patronne. Tu as les jambes qui tremblent et du sang sur la manche."),
+      ask(
+        ["Ce n'est rien.", L('aubergiste', "C'est ce que disent tous ceux qu'on me ramène sur une planche.")],
+        ["J'ai connu des jours meilleurs.", L('aubergiste', "Et tu en connaîtras d'autres, si tu dors.")],
+      ),
+      L('aubergiste', "Chaque combat fatigue, chaque longue marche aussi. Quand on est épuisé, on encaisse moins bien, et on finit par tomber."),
+      L('aubergiste', "Manger et bivouaquer aident à tenir. Mais seul un vrai lit remet d'aplomb. La première nuit, c'est pour moi."),
+    ];
+    case 'q-auberge-1': return [
+      L('aubergiste', "Voilà une meilleure mine ! Dormir soigne tout, efface la fatigue et fixe ce que tu as appris."),
+      L('aubergiste', "Regarde ta fatigue avant de t'éloigner. Et prends ces rations : sur la route, un repas vaut mieux qu'un regret."),
+    ];
+    case 'ferme-forge': return [L('forge', "Reviens quand tu auras un métier. Je ne forge pas pour une fourche.")];
+    case 'ferme-marche': return [L('marche', "Tu n'as pas la tête de quelqu'un qui achète. Plus tard, peut-être ?")];
+    case 'ferme-simples': return [L('simples', "Que Dieu te garde. Tu sembles avoir plus urgent que des tisanes.")];
     case 'avant-aubree': return [L('aubree', "La porte reste ouverte jusqu'à la nuit. Ne m'oblige pas à venir te chercher.")];
     case 'avant-gaucelm': return [L('gaucelm', 'Hm. Tu fais fuir le gibier.')];
     case 'avant-melisende': return [L('melisende', 'Attention à mes sauges, tu marches dessus.')];
@@ -337,6 +427,8 @@ export function talk(npc: NpcId, c: Cast): DialogueId {
   const { story } = c;
   if (npc === 'mere') return 'mere';
   if (npc === 'consul') return story.stage === 'consul' ? 'consul' : story.stage === 'synthese' ? 'synthese' : 'consul-attente';
+  // Une fois ouverts, les commerçants passent par side.ts.
+  if (npc === 'forge' || npc === 'marche' || npc === 'simples') return `ferme-${npc}`;
   const m = mate(npc);
   if (story.stage === 'panier' || story.stage === 'consul') return `avant-${npc}`;
   if (story.stage === 'metier') return `metier-${npc}`;
@@ -346,7 +438,7 @@ export function talk(npc: NpcId, c: Cast): DialogueId {
 }
 
 /** Conséquence d'un dialogue terminé, pour l'interface. */
-export type Outcome = { type: 'combat'; fight: FightId } | { type: 'metier'; trade: ClassId } | { type: 'rejoint'; mate: MateId } | null;
+export type Outcome = { type: 'combat'; fight: FightId } | { type: 'metier'; trade: ClassId } | { type: 'rejoint'; mate: MateId } | { type: 'commerce'; shop: ShopId } | { type: 'auberge' } | null;
 
 /** Applique la fin d'un dialogue à l'histoire. */
 export function finish(id: DialogueId, story: Story): Outcome {

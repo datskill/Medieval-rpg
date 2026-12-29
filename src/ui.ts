@@ -20,11 +20,14 @@ export function setupCamera(scene: Phaser.Scene) {
   scene.cameras.main.setZoom(RES).centerOn(W / 2, H / 2).setBackgroundColor(C.night);
 }
 
+/** Espaces insécables avant la ponctuation double, comme le veut le français. */
+export const fr = (v: string) => v.replace(/ ([?!:;»])/g, '\u00a0$1').replace(/« /g, '«\u00a0');
+
 export function text(
   scene: Phaser.Scene, x: number, y: number, value: string, size: number, color = T.parchment,
   style: Phaser.Types.GameObjects.Text.TextStyle = {},
 ) {
-  return scene.add.text(x, y, value, { fontFamily: FONT, fontSize: `${Math.round(size * FONT_SCALE)}px`, color, ...style }).setResolution(RES);
+  return scene.add.text(x, y, fr(value), { fontFamily: FONT, fontSize: `${Math.round(size * FONT_SCALE)}px`, color, ...style }).setResolution(RES);
 }
 
 /** Cadre à coins coupés, façon pixel. */
@@ -119,8 +122,8 @@ export class Button extends Phaser.GameObjects.Container {
     const above = !!icon && this.layout === 'dessus';
     const left = icon && !above ? 88 : 0;
     const wrap = this.bw - 20 - left;
-    this.label.setWordWrapWidth(wrap).setText(title).setColor(color);
-    this.sub.setWordWrapWidth(wrap).setText(sub).setColor(color);
+    this.label.setWordWrapWidth(wrap).setText(fr(title)).setColor(color);
+    this.sub.setWordWrapWidth(wrap).setText(fr(sub)).setColor(color);
     if (icon) {
       const size = above ? 90 : 72;
       const ix = above ? this.bw / 2 : 52;
@@ -211,7 +214,7 @@ export const STORY_HELP = [
   "Touche ou clique l'endroit où aller. Au clavier : ZQSD ou les flèches.",
   "Pour parler, touche la personne, ou approche-toi et appuie sur Espace. Une étoile dorée signale qui voir et où aller.",
   "L'objectif est affiché en haut : touche-le pour ouvrir le journal.",
-  "Les blessures restent d'un combat à l'autre. Mange, bivouaque, ou dors à l'auberge pour valider tes niveaux.",
+  "Chaque combat fatigue, et les blessures restent. Mange, bivouaque, ou dors à l'auberge pour tout effacer et valider tes niveaux. Touche la jauge pour les détails.",
   'Les monstres te poursuivent si tu passes trop près, mais tu peux les semer.',
 ];
 

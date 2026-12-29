@@ -1,3 +1,4 @@
+import { gearTotals, IRON } from './gear';
 import { CLASSES, ENCOUNTERS, MAX_LEVEL, MAX_RANK, RACES } from './data';
 import type { ClassId, Gender, Hero, RaceId, Stat, Stats } from './types';
 
@@ -26,7 +27,11 @@ export function heroStats(hero: Hero): Stats {
     const raw = s === main ? BASE_MAIN + 2 * (hero.level - 1) : BASE_OTHER + (hero.level - 1);
     return Math.round(raw * (1 + bonus[s]) * 10) / 10;
   };
-  return { force: value('force'), adresse: value('adresse'), esprit: value('esprit') };
+  const g = gearTotals(hero);
+  // Le fer brûle les sang-fées : leur Esprit en souffre.
+  const burn = hero.race === 'fee' && !!hero.gear?.tenue && IRON.has(hero.gear.tenue.base) ? 0.9 : 1;
+  const total = (s: Stat, k = 1) => Math.max(1, Math.round((value(s) * k + g[s]) * 10) / 10);
+  return { force: total('force'), adresse: total('adresse'), esprit: total('esprit', burn) };
 }
 
 export function heroPower(hero: Hero): number {
@@ -34,7 +39,7 @@ export function heroPower(hero: Hero): number {
 }
 
 export function heroMaxHp(hero: Hero): number {
-  return Math.round(CLASSES[hero.classId].hp * (1 + 0.05 * (hero.level - 1)) * (1 + RACES[hero.race].hpBonus));
+  return Math.round(CLASSES[hero.classId].hp * (1 + 0.05 * (hero.level - 1)) * (1 + RACES[hero.race].hpBonus)) + gearTotals(hero).pv;
 }
 
 export function affinity(race: RaceId, classId: ClassId): { label: string; bonus: number; stat: Stat } {

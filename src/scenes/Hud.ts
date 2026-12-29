@@ -2,16 +2,18 @@ import Phaser from 'phaser';
 import { heroKey, npcKey } from '../heroart';
 import { iconKey } from '../icons';
 import {
-  camp, campBlocker, eat, fatiguePenalty, bagSlotsUsed, levelFor, maxHpOf, mealBlocker, mealCost, pendingLevels, RULES, xpFor, type Journey,
+  camp, campBlocker, eat, fatiguePenalty, levelFor, maxHpOf, mealBlocker, mealCost, outfit, pendingLevels, RULES, type Journey,
 } from '../engine/journey';
 import { castOf } from '../engine/cast';
-import { CLASSES, className, MAX_LEVEL } from '../engine/data';
-import { casesDone, isChoice, MATES, objective, tradeChosen, type Beat, type Cast, type Line } from '../engine/story';
+import { CLASSES, className } from '../engine/data';
+import { casesDone, isChoice, MATES, objective, SHOPS, tradeChosen, type Beat, type Cast, type Line } from '../engine/story';
 import type { ClassId, Stat } from '../engine/types';
-import { ITEMS, type ItemId } from '../engine/map';
 import { affinity, heroMaxHp, learnTrade } from '../engine/progression';
 import { markTravelHelpSeen, persistJourney, travel, travelHelpSeen } from '../store';
 import { Button, C, frame, H, helpModal, hpBar, modal, RES, STORY_HELP, T, text, TRAVEL_HELP, W } from '../ui';
+
+import { activeSides, DONE, SIDE, sideStep, stepOf } from '../engine/side';
+import type { Carte } from './Carte';
 
 /** Interface posée sur la carte : état de l'équipe, sac, repos. */
 export class Hud extends Phaser.Scene {
@@ -61,6 +63,7 @@ export class Hud extends Phaser.Scene {
     g.fillStyle(0x1a1216).fillRect(16, 46, 236, 24).fillStyle(0x35565c).fillRect(20, 50, 228, 16);
     g.fillStyle(j.fatigue >= 75 ? C.red : j.fatigue >= 50 ? 0xc98a2b : C.lapis).fillRect(20, 50, Math.round(2.28 * j.fatigue), 16);
     g.fillStyle(C.parchment).fillRect(20 + 114, 48, 2, 20).fillRect(20 + 171, 48, 2, 20);
+    put(this.add.zone(0, 0, 262, 84).setOrigin(0).setInteractive({ useHandCursor: true })).on('pointerup', () => { if (!this.open) this.explainFatigue(false); });
     put(this.add.image(284, 42, iconKey('denier')).setDisplaySize(40, 40));
     put(text(this, 310, 26, String(j.coins), 28));
     put(this.add.image(386, 42, iconKey('ration')).setDisplaySize(44, 44));
@@ -74,7 +77,7 @@ export class Hud extends Phaser.Scene {
       put(this.add.image(x + 50, 1186, heroKey(this, h)).setScale(3.4));
       put(hpBar(this, g, x + 9, 1238, 82, j.hp[h.id], maxHpOf(j, h), heroMaxHp(h)));
     });
-    put(new Button(this, 442, 1126, 128, 142, () => this.openBag(), 27, 'dessus')).set({ title: 'Sac', icon: iconKey('peau') });
+    put(new Button(this, 442, 1126, 128, 142, () => { if (!this.open) (this.scene.get('carte') as Carte).visit('equipe', {}); }, 27, 'dessus')).set({ title: 'Sac', icon: iconKey('gilet') });
     put(new Button(this, 580, 1126, 128, 142, () => this.openRest(), 27, 'dessus')).set({ title: 'Repos', icon: iconKey('ration') });
     if (j.story) {
       frame(g, 12, 92, W - 24, 56, 0x0b171b, C.line);
@@ -82,6 +85,13 @@ export class Hud extends Phaser.Scene {
       put(text(this, 66, 104, objective(castOf(j)), 24, T.parchment));
       put(text(this, W - 28, 104, 'Journal', 24, T.gold).setOrigin(1, 0));
       put(this.add.zone(12, 92, W - 24, 56).setOrigin(0).setInteractive({ useHandCursor: true })).on('pointerup', () => this.openJournal());
+      const extra = activeSides(j)[0];
+      if (extra) {
+        frame(g, 12, 152, W - 24, 46, 0x0b171b, C.line);
+        put(this.add.image(40, 175, 'indice-bleu').setScale(1.9));
+        put(text(this, 66, 161, sideStep(j, extra), 22, T.dim));
+        put(this.add.zone(12, 152, W - 24, 46).setOrigin(0).setInteractive({ useHandCursor: true })).on('pointerup', () => this.openJournal('secondaire'));
+      }
     }
     if (pendingLevels(j)) {
       const t = put(text(this, W / 2, 1090, `Niveau ${levelFor(j.xp)} à valider à l'auberge`, 25, T.gold, { stroke: '#1a1216', strokeThickness: 8 }));
@@ -91,7 +101,7 @@ export class Hud extends Phaser.Scene {
 
   announce(title: string, sub: string) {
     this.banner?.destroy();
-    const box = this.add.container(0, travel.journey?.story ? 60 : 0);
+    const box = this.add.container(0, travel.journey?.story ? (activeSides(travel.journey).length ? 108 : 60) : 0);
     box.add([
       text(this, W / 2, 138, title, 44, T.parchment, { stroke: '#1a1216', strokeThickness: 10 }).setOrigin(0.5),
       text(this, W / 2, 182, sub, 27, T.gold, { stroke: '#1a1216', strokeThickness: 8 }).setOrigin(0.5),
@@ -110,31 +120,56 @@ export class Hud extends Phaser.Scene {
   /** Aide des déplacements, une seule fois, après l'introduction. */
   firstHelp() { if (!travelHelpSeen()) this.openHelp(); }
 
+  /** Explique la fatigue après le premier combat, puis à la première alerte. Renvoie vrai si une fenêtre s'ouvre. */
+  adviseFatigue(): boolean {
+    const j = travel.journey!;
+    const tips = (j.story!.tips ??= []);
+    if (this.open || this.talk) return false;
+    const tired = j.fatigue >= 50;
+    if (tired ? tips.includes('epuise') : tips.includes('fatigue') || !j.trip.fights) return false;
+    tips.push(tired ? 'epuise' : 'fatigue');
+    if (tired && !tips.includes('fatigue')) tips.push('fatigue');
+    persistJourney();
+    this.explainFatigue(tired);
+    return true;
+  }
+
+  /** Fiche de la fatigue, rouverte en touchant la jauge. */
+  private explainFatigue(tired: boolean) {
+    const j = travel.journey!;
+    const { box, top } = modal(this, 950, tired ? "L'équipe est épuisée" : 'La fatigue');
+    this.open = box;
+    const g = this.add.graphics();
+    box.add(g);
+    const one = j.party.length === 1 && !!j.story;
+    box.add(text(this, W / 2, top + 98, tired
+      ? 'Les PV maximum ont baissé. Continuer devient risqué : il est temps de te reposer.'
+      : `${one ? 'Tu es' : 'Ton équipe est'} à ${j.fatigue} sur 100. Trop haute, elle réduit les PV.`, 27, T.parchment, { align: 'center', wordWrap: { width: 590 } }).setOrigin(0.5, 0));
+    const gain = j.drink === 'cervoise' ? RULES.fatigueFight - 2 : RULES.fatigueFight;
+    const row = (y: number, a: string, b: string, col = T.parchment) => { box.add(text(this, 66, top + y, a, 26)); box.add(text(this, W - 66, top + y, b, 26, col).setOrigin(1, 0)); };
+    box.add(text(this, 66, top + 178, 'Ce qui fatigue', 27, T.gold));
+    row(214, 'Chaque combat', `+${gain}`, T.redLight);
+    row(246, 'Entrer dans une nouvelle région', `+${RULES.fatigueRegion}`, T.redLight);
+    row(278, 'Fuir', `+${RULES.fatigueFlee}`, T.redLight);
+    box.add(text(this, 66, top + 330, 'Ce que ça coûte', 27, T.gold));
+    row(366, 'À partir de 50', 'PV maximum -10 %', j.fatigue >= 50 && j.fatigue < 75 ? T.redLight : T.parchment);
+    row(398, 'À partir de 75', 'PV maximum -25 %', j.fatigue >= 75 && j.fatigue < 100 ? T.redLight : T.parchment);
+    row(430, 'À 100', 'PV maximum -40 %', j.fatigue >= 100 ? T.redLight : T.parchment);
+    box.add(text(this, 66, top + 482, 'Se reposer', 27, T.gold));
+    row(518, `Un repas (${RULES.mealsPerTrip} par sortie)`, `-${RULES.mealFatigue}`, T.green);
+    row(550, 'Un bivouac (1 par sortie)', `-${RULES.campFatigue}, pas sous ${RULES.campFloor}`, T.green);
+    row(582, "Une nuit à l'auberge", 'Remise à 0', T.green);
+    box.add(text(this, W / 2, top + 636, "Dormir à l'auberge soigne aussi tout le monde et valide les niveaux gagnés.", 25, T.dim, { align: 'center', wordWrap: { width: 580 } }).setOrigin(0.5, 0));
+    box.add(new Button(this, 60, top + 730, 600, 86, () => { this.close(); this.openRest(); }, 30).set({ title: 'Manger ou bivouaquer' }));
+    box.add(new Button(this, 210, top + 838, 300, 84, this.close, 30).set({ title: 'Compris', tone: 'red' }));
+  }
+
   private openHelp() {
     if (this.open) return;
     this.open = helpModal(this, () => { this.open = null; markTravelHelpSeen(); }, travel.journey!.story ? STORY_HELP : TRAVEL_HELP);
   }
 
   private close = () => { this.open?.destroy(); this.open = null; this.draw(); };
-
-  private openBag() {
-    if (this.open) return;
-    const j = travel.journey!;
-    const items = Object.entries(j.bag) as [ItemId, number][];
-    const { box, top } = modal(this, 330 + Math.max(1, items.length) * 74, 'Sac');
-    const lvl = levelFor(j.xp);
-    const xp = lvl >= MAX_LEVEL ? 'Niveau maximum atteint' : `Expérience ${j.xp} / ${xpFor(lvl + 1)} pour le niveau ${lvl + 1}`;
-    box.add(text(this, W / 2, top + 92, `${xp}\n${bagSlotsUsed(j.bag)} emplacement${bagSlotsUsed(j.bag) > 1 ? 's' : ''} sur ${RULES.bagSlots}`, 25, T.dim, { align: 'center' }).setOrigin(0.5, 0));
-    items.forEach(([id, n], i) => {
-      const y = top + 180 + i * 74;
-      box.add(this.add.image(92, y + 30, iconKey(id)).setDisplaySize(54, 54));
-      box.add(text(this, 136, y, `${ITEMS[id].name}  x${n}`, 28));
-      box.add(text(this, 136, y + 31, ITEMS[id].text, 23, T.dim));
-    });
-    if (!items.length) box.add(text(this, W / 2, top + 200, 'Rien pour le moment.', 27).setOrigin(0.5, 0));
-    box.add(new Button(this, 230, top + 230 + Math.max(1, items.length) * 74, 260, 78, this.close, 28).set({ title: 'Fermer', tone: 'red' }));
-    this.open = box;
-  }
 
   private openRest() {
     if (this.open) return;
@@ -160,24 +195,25 @@ export class Hud extends Phaser.Scene {
   // ---------- Objectifs ----------
 
   /** Flèches vers les points hors de l'écran, en coordonnées d'interface. */
-  arrows(points: { x: number; y: number }[]) {
+  arrows(points: { x: number; y: number }[], side: { x: number; y: number }[] = []) {
     const g = this.guides;
     if (!g) return;
     g.clear();
     if (this.open) return;
-    const top = 190, bottom = 1070, side = 34;
-    for (const p of points) {
+    const top = 230, bottom = 1070, edge = 34;
+    for (const p of [...side, ...points]) {
+      const blue = side.includes(p);
       if (p.x > 0 && p.x < W && p.y > 150 && p.y < 1112) continue;
-      const cx = W / 2, cy = 610, a = Math.atan2(p.y - cy, p.x - cx);
-      const k = Math.min((W / 2 - side) / Math.abs(Math.cos(a) || 1e-6), (bottom - top) / 2 / Math.abs(Math.sin(a) || 1e-6));
+      const cx = W / 2, cy = 650, a = Math.atan2(p.y - cy, p.x - cx);
+      const k = Math.min((W / 2 - edge) / Math.abs(Math.cos(a) || 1e-6), (bottom - top) / 2 / Math.abs(Math.sin(a) || 1e-6));
       const x = cx + Math.cos(a) * k, y = cy + Math.sin(a) * k;
       const tri = (r: number, col: number) => g.fillStyle(col).fillTriangle(
         x + Math.cos(a) * r, y + Math.sin(a) * r, x + Math.cos(a + 2.4) * r, y + Math.sin(a + 2.4) * r, x + Math.cos(a - 2.4) * r, y + Math.sin(a - 2.4) * r);
-      tri(30, C.ink); tri(21, C.gold);
+      tri(blue ? 26 : 30, C.ink); tri(blue ? 17 : 21, blue ? 0x6fb8f0 : C.gold);
     }
   }
 
-  private openJournal() {
+  private openJournal(tab: 'principale' | 'secondaire' = 'principale') {
     if (this.open) return;
     const j = travel.journey!;
     const c = castOf(j);
@@ -191,12 +227,22 @@ export class Hud extends Phaser.Scene {
       if (s !== 'attente') lines.push([`${m.caseName} (${m.name})`, s === 'faite' ? m.clue : `${m.task}.`, s === 'faite' ? T.green : T.gold]);
     }
     if (st.stage === 'lames' || st.stage === 'fin') lines.push(['La mine', st.stage === 'fin' ? "L'entrée est sous les rochers, passé le pont." : 'Les gardes du sentier savent où elle est.', st.stage === 'fin' ? T.green : T.gold]);
-    const h = 330 + lines.length * 104;
+    if (tab === 'secondaire') {
+      lines.length = 0;
+      for (const q of SIDE) {
+        const step = stepOf(j, q.shop);
+        if (step !== undefined) lines.push([q.name, step >= DONE ? q.done : `${q.steps[step]}.`, step >= DONE ? T.green : '#8cc4ff']);
+      }
+    }
+    const h = 400 + Math.max(1, lines.length) * 104;
     const { box, top } = modal(this, h, 'Journal');
-    box.add(text(this, W / 2, top + 92, `${objective(c)}${st.stage === 'enquetes' ? `\nIndices : ${casesDone(st)} sur 3` : ''}`, 27, T.parchment, { align: 'center', wordWrap: { width: W - 130 } }).setOrigin(0.5, 0));
+    (['principale', 'secondaire'] as const).forEach((id, i) => box.add(new Button(this, 60 + i * 304, top + 92, 296, 66, () => { this.open?.destroy(); this.open = null; this.openJournal(id); }, 27)
+      .set({ title: id === 'principale' ? 'Histoire' : 'Secondaires', selected: id === tab, tone: id === tab ? 'parchment' : 'dark' })));
+    box.add(text(this, W / 2, top + 176, tab === 'secondaire' ? (lines.length ? 'Facultatives, mais utiles' : 'Une étoile bleue signale une quête secondaire.')
+      : `${objective(c)}${st.stage === 'enquetes' ? `\nIndices : ${casesDone(st)} sur 3` : ''}`, 25, T.parchment, { align: 'center', wordWrap: { width: W - 130 }, lineSpacing: -4 }).setOrigin(0.5, 0));
     lines.forEach(([title, body, col], i) => {
-      box.add(text(this, 64, top + 176 + i * 104, title, 28, col));
-      box.add(text(this, 64, top + 208 + i * 104, body, 24, T.parchment, { wordWrap: { width: W - 128 }, lineSpacing: -4 }));
+      box.add(text(this, 64, top + 246 + i * 104, title, 28, col));
+      box.add(text(this, 64, top + 278 + i * 104, body, 24, T.parchment, { wordWrap: { width: W - 128 }, lineSpacing: -4 }));
     });
     box.add(new Button(this, 230, top + h - 110, 260, 80, this.close, 28).set({ title: 'Fermer', tone: 'red' }));
     this.open = box;
@@ -262,7 +308,7 @@ export class Hud extends Phaser.Scene {
       frame(g, px - 82, y + 24, 164, 172, C.panel, C.ink, 5);
       const mate = j.party.find((h) => h.id === line.who);
       box.add(this.add.image(px, y + 110, mate ? heroKey(this, mate) : npcKey(this, line.who, j.party[0].race)).setScale(5.6).setFlipX(mine));
-      const name = mine ? j.party[0].name : line.who === 'mere' ? 'Ta mère' : line.who === 'consul' ? 'Le consul' : MATES.find((m) => m.id === line.who)!.name;
+      const name = mine ? j.party[0].name : line.who === 'mere' ? 'Ta mère' : line.who === 'aubergiste' ? 'Ermessinde' : line.who === 'consul' ? 'Le consul' : SHOPS.find((x) => x.id === line.who)?.name ?? MATES.find((m) => m.id === line.who)!.name;
       box.add(text(this, px, y + 204, name, 26, T.ink).setOrigin(0.5, 0));
       box.add(text(this, mine ? 40 : 222, y + 30, line.text, 30, T.ink, { wordWrap: { width: W - 270 }, lineSpacing: -2 }));
     }
@@ -313,7 +359,7 @@ export class Hud extends Phaser.Scene {
     box.add(new Button(this, 70, top + 322, 280, 84, () => this.openTrade(trade, chosen), 29).set({ title: 'Pas encore', tone: 'dark' }));
     box.add(new Button(this, 370, top + 322, 280, 84, () => {
       learnTrade(me, trade);
-      j.hp[me.id] = maxHpOf(j, me);
+      outfit(j);
       tradeChosen(j.story!);
       persistJourney();
       this.open?.destroy(); this.open = null;

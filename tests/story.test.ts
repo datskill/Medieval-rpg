@@ -48,7 +48,7 @@ function playChapter(race: RaceId, gender: Gender, trade: ClassId, order: S.Mate
   expect(story.stage).toBe('consul');
   expect(read(S.talk('consul', castOf(j)))).toBeNull();
   for (const m of S.MATES) expect(read(S.talk(m.id, castOf(j)))).toEqual({ type: 'metier', trade: m.trade });
-  learnTrade(j.party[0], trade); S.tradeChosen(story); drain(); rest();
+  learnTrade(j.party[0], trade); J.outfit(j); S.tradeChosen(story); drain(); rest();
   for (const id of order) {
     expect(S.goals(castOf(j)).length).toBeGreaterThan(0);
     expect(S.talk(id, castOf(j))).toBe(`cas-${id}`);

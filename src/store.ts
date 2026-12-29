@@ -1,4 +1,4 @@
-import { isValidJourney, newChapter, newJourney, type Journey } from './engine/journey';
+import { isValidJourney, newChapter, newJourney, upgradeSave, type Journey } from './engine/journey';
 import { isValidSave, newSave, type Save } from './engine/progression';
 
 const KEY = 'medieval-rpg-prototype';
@@ -21,7 +21,7 @@ export function resetSave() { store.save = newSave(); persist(); }
 /** Deux parties séparées : le chapitre 1, et l'exploration libre du prototype. */
 export type Slot = 'histoire' | 'libre';
 const SLOT_KEY: Record<Slot, string> = { histoire: 'medieval-rpg-chapitre1', libre: JOURNEY_KEY };
-const load = (slot: Slot): Journey | null => { const j = read(SLOT_KEY[slot]); return isValidJourney(j) ? j : null; };
+const load = (slot: Slot): Journey | null => { const j = read(SLOT_KEY[slot]); return isValidJourney(j) ? upgradeSave(j) : null; };
 export const saves: Record<Slot, Journey | null> = { histoire: load('histoire'), libre: load('libre') };
 
 /** Partie en cours. */

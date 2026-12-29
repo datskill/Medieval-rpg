@@ -154,6 +154,7 @@ export function describeStatus(x: Status): { name: string; text: string; good: b
     case 'marque': return { name: 'Marqué', text: `Subit ${v} de dégâts en plus`, good: false };
     case 'ecorce': return { name: 'Écorce de saule', text: `Subit ${v} de dégâts en moins`, good: true };
     case 'chant': return { name: 'Chant de marche', text: `Inflige ${v} de dégâts en plus`, good: true };
+    case 'tonique': return { name: 'Tonique', text: `Inflige ${v} de dégâts en plus`, good: true };
     case 'moquerie': return { name: 'Vexé', text: `Inflige ${v} de dégâts en moins`, good: false };
     case 'aveugle': return { name: 'Aveuglé', text: `A ${v} de chances de rater`, good: false };
     case 'sommeil': return { name: 'Endormi', text: "N'agit pas, se réveille s'il est frappé", good: false };

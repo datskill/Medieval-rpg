@@ -62,14 +62,29 @@ const ITEM_ICONS: Record<string, Draw> = {
   croc: (r) => { r(4, 2, 7, 3, W); r(5, 5, 5, 3, W); r(6, 8, 4, 3, W); r(7, 11, 2, 3, W); r(4, 2, 7, 1, '#c9b48c'); r(9, 3, 1, 6, '#c9b48c'); },
   etoffe: (r) => { r(2, 4, 12, 9, '#6a5a74'); r(2, 4, 12, 2, '#8d7c98'); r(4, 7, 1, 5, '#4a3d52'); r(8, 7, 1, 5, '#4a3d52'); r(11, 6, 1, 6, '#4a3d52'); r(12, 12, 2, 2, '#6a5a74'); },
   perle: (r) => { r(5, 3, 6, 10, C); r(3, 5, 10, 6, C); r(5, 5, 3, 3, W); r(9, 10, 2, 1, '#2f6f9a'); },
+  argent: (r) => { r(4, 5, 5, 8, S); r(8, 3, 4, 9, '#e9eef2'); r(5, 6, 1, 5, W); r(9, 4, 1, 6, W); r(3, 11, 9, 3, G); r(13, 1, 1, 3, W); r(12, 2, 3, 1, W); },
+  larme: (r) => { r(7, 1, 2, 3, C); r(6, 4, 4, 3, C); r(5, 6, 6, 3, C); r(4, 8, 8, 5, '#3f8fc8'); r(5, 13, 6, 1, '#3f8fc8'); r(5, 8, 2, 3, W); r(9, 11, 2, 1, C); },
   ration: (r) => { r(2, 6, 12, 6, '#c98a3f'); r(3, 5, 10, 1, '#e0a95c'); r(4, 12, 8, 1, D); r(5, 7, 1, 3, W); r(8, 7, 1, 3, W); r(11, 7, 1, 3, W); },
   denier: (r) => { r(5, 2, 6, 12, Y); r(3, 4, 10, 8, Y); r(7, 4, 2, 8, '#a86f1d'); r(5, 7, 6, 2, '#a86f1d'); r(5, 3, 2, 2, W); },
 };
 
+/** Équipement et remèdes, sur fond sombre comme les sorts. */
+Object.assign(SPELL_ICONS, {
+  gilet: ['#3a2f28', (r) => { r(3, 2, 10, 12, '#a5743f'); r(1, 3, 3, 5, '#8a5a34'); r(12, 3, 3, 5, '#8a5a34'); r(6, 2, 4, 3, '#3a2f28'); r(7, 5, 2, 9, D); r(3, 2, 3, 1, '#d1a064'); r(10, 2, 3, 1, '#d1a064'); r(3, 10, 10, 1, D); }],
+  broigne: ['#2b3440', (r) => { r(3, 2, 10, 12, G); r(1, 3, 3, 5, '#6a727b'); r(12, 3, 3, 5, '#6a727b'); r(6, 2, 4, 2, '#2b3440'); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) r(4 + x * 2 + (y % 2), 5 + y * 2, 1, 1, S); r(3, 13, 10, 1, Y); }],
+  bague: ['#3a2f28', (r) => { r(4, 6, 8, 2, Y); r(3, 7, 2, 6, Y); r(11, 7, 2, 6, Y); r(4, 12, 8, 2, Y); r(6, 2, 4, 4, R); r(6, 2, 2, 2, '#ff9478'); }],
+  lacet: ['#3a2f28', (r, l) => { l(2, 2, 7, 9, B, 1); l(13, 2, 8, 9, B, 1); r(6, 8, 4, 3, W); r(7, 11, 2, 3, W); r(6, 8, 4, 1, '#c9b48c'); }],
+  amulette: ['#3a2f28', (r, l) => { l(3, 1, 6, 7, Y, 1); l(12, 1, 9, 7, Y, 1); r(5, 7, 6, 7, Y); r(6, 8, 4, 5, C); r(6, 8, 2, 2, W); }],
+  baume: ['#1f4c4b', (r) => { r(3, 6, 10, 8, '#c9b48c'); r(3, 6, 10, 1, W); r(4, 3, 8, 3, B); r(7, 8, 2, 5, V); r(5, 9, 6, 2, V); }],
+  antivenin: ['#1f4c4b', (r) => { r(6, 1, 4, 2, B); r(6, 3, 4, 3, S); r(4, 6, 8, 8, S); r(5, 8, 6, 5, V); r(5, 8, 6, 1, W); r(7, 10, 2, 2, VD); }],
+  tonique: ['#5a2a26', (r) => { r(6, 1, 4, 2, B); r(6, 3, 4, 3, S); r(4, 6, 8, 8, S); r(5, 8, 6, 5, R); r(5, 8, 6, 1, '#ff9478'); r(7, 9, 1, 3, Y); r(8, 10, 1, 1, Y); }],
+  reveil: ['#24304f', (r) => { r(3, 7, 8, 7, S); r(4, 9, 6, 4, W); r(4, 5, 6, 2, B); r(12, 2, 1, 4, Y); r(10, 3, 5, 1, Y); r(6, 1, 1, 3, W); r(8, 2, 1, 2, W); }],
+} satisfies Record<string, [string, Draw]>);
+
 export const STATUS_ICON: Record<StatusKind | 'protege', string> = {
   poison: 'poison', saignement: 'saignement', rage: 'rage', garde: 'garde',
   regen: 'tisane', marque: 'marque', ecorce: 'ecorce', chant: 'chant', moquerie: 'moquerie', aveugle: 'poudre', sommeil: 'berceuse',
-  mur: 'mur', ligne: 'ligne', provocation: 'provocation', riposte: 'riposte', piege: 'piege', elan: 'garde', protege: 'interposition',
+  mur: 'mur', ligne: 'ligne', provocation: 'provocation', riposte: 'riposte', piege: 'piege', elan: 'garde', tonique: 'tonique', protege: 'interposition',
 };
 
 export const iconKey = (id: string) => `icone-${id}`;

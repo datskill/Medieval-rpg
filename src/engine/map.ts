@@ -18,10 +18,11 @@ export const REGIONS: Record<RegionId, { name: string; hint: string }> = {
 export const regionAt = (y: number): RegionId => (y >= 44 ? 'bourg' : y >= 34 ? 'chemin' : y >= 17 ? 'foret' : 'riviere');
 
 export interface Point { x: number; y: number }
-export interface Building extends Point { kind: 'auberge' | 'maison' | 'chapelle' | 'puits' | 'ferme'; w: number; h: number }
+export interface Building extends Point { kind: 'auberge' | 'maison' | 'chapelle' | 'puits' | 'ferme' | 'forge' | 'etal'; w: number; h: number }
 export const BUILDINGS: Building[] = [
   { kind: 'auberge', x: 22, y: 46, w: 6, h: 4 },
-  { kind: 'maison', x: 12, y: 46, w: 4, h: 3 },
+  { kind: 'forge', x: 12, y: 46, w: 4, h: 3 },
+  { kind: 'etal', x: 17, y: 46, w: 2, h: 1 },
   { kind: 'maison', x: 7, y: 50, w: 4, h: 3 },
   { kind: 'maison', x: 30, y: 51, w: 4, h: 3 },
   { kind: 'chapelle', x: 12, y: 52, w: 4, h: 4 },
@@ -36,7 +37,7 @@ export const FARM: Point = { x: 31, y: 45 };
 /** Rangée du pont barrée tant que l'histoire l'exige. */
 export const BRIDGE_ROW = 9;
 
-export type ItemId = 'sauge' | 'racine' | 'vase' | 'fer' | 'peau' | 'croc' | 'etoffe' | 'perle';
+export type ItemId = 'sauge' | 'racine' | 'vase' | 'fer' | 'peau' | 'croc' | 'etoffe' | 'perle' | 'argent' | 'larme';
 export const ITEMS: Record<ItemId, { name: string; text: string }> = {
   sauge: { name: 'Sauge', text: 'Une plante à soigner.' },
   racine: { name: 'Racine de garou', text: 'Amère. Les loups la contournent.' },
@@ -46,6 +47,8 @@ export const ITEMS: Record<ItemId, { name: string; text: string }> = {
   croc: { name: 'Croc', text: 'Encore tranchant.' },
   etoffe: { name: 'Étoffe', text: 'Arrachée à un routier.' },
   perle: { name: 'Perle trouble', text: 'Elle reste froide, même au soleil.' },
+  argent: { name: "Éclat d'argent", text: 'Indispensable pour une pièce peu commune.' },
+  larme: { name: 'Larme de drac', text: 'Indispensable pour une pièce rare.' },
 };
 
 export interface Node extends Point { id: string; item: ItemId }
@@ -76,6 +79,7 @@ export const SPAWNS: Spawn[] = [
 /** Personnages et lieux de l'histoire, voir story.ts. Gardés libres d'obstacles. */
 export const STORY_SPOTS: Point[] = [
   { x: 29, y: 45 }, { x: 18, y: 52 }, { x: 23, y: 44 }, { x: 11, y: 50 }, { x: 28, y: 52 }, { x: 26, y: 51 },
+  { x: 11, y: 48 }, { x: 18, y: 48 }, { x: 10, y: 54 },
   { x: 26, y: 34 }, { x: 14, y: 38 }, { x: 12, y: 30 }, { x: 25, y: 28 }, { x: 31, y: 32 }, { x: 19, y: 20 },
 ];
 

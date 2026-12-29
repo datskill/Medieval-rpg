@@ -28,6 +28,20 @@ La race se choisit à la création du héros. Elle modifie trois caractéristiqu
 | Lutin | -20 % | +20 % | 0 | +10 % de chances de butin |
 | Sang-fée | -10 % | -10 % | +20 % | Affaiblissements plus courts d’un tour ; perd 10 % d’Esprit en armure de fer |
 
+### Avantages d’artisanat
+
+Chaque race aide au bourg ou à la récolte. L’avantage vaut pour toute l’équipe et se cumule si deux personnages partagent la même race.
+
+| Race | Avantage |
+| --- | --- |
+| Humain | 15 % de mieux sur les prix, à l’achat comme à la vente |
+| Nain | 20 % de chances d’obtenir la rareté au-dessus sur le métal |
+| Sang-de-géant | Un minerai ou une peau de plus à chaque récolte |
+| Lutin | 20 % de chances d’obtenir la rareté au-dessus sur les tenues légères et les accessoires |
+| Sang-fée | 25 % de chances de préparer un remède de plus |
+
+Sur un objet déjà rare, le coup de chance rend la moitié des matériaux.
+
 ### Descriptifs affichés en jeu
 
 **Humain.** « Ni le plus fort, ni le plus habile, mais il apprend vite. Partout chez lui, ou presque. » À l’aise dans toutes les classes.
@@ -228,15 +242,38 @@ Chaque nuit donne droit à un plat et une boisson, actifs jusqu’à la nuit sui
 
 Les meilleurs objets se fabriquent ; les monstres donnent surtout des matériaux. Chaque personnage porte une arme, une tenue et un accessoire.
 
-| Rareté | Effets bonus | Source principale |
-| --- | --- | --- |
-| Commun | 0 | Marché, monstres |
-| Peu commun | 1 | Monstres, atelier |
-| Rare | 2 | Quêtes, donjons, atelier |
-| Épique | 3 | Atelier, avec un matériau de boss |
-| Légendaire | 3 et un effet unique | Atelier, avec une relique de fin de chapitre |
+| Rareté | Couleur | Bonus | Matériau unique pour fabriquer | Accessible |
+| --- | --- | --- | --- | --- |
+| Commun | Blanc | 0 | Aucun | Dès le début |
+| Peu commun | Vert | 1 | Un éclat d’argent | Dès la quête de la forge |
+| Rare | Bleu | 2 | Un éclat d’argent et une larme de drac | Après la première larme, à la rivière |
+| Épique | Violet | 3 | Un matériau de boss | Plus tard |
+| Légendaire | À définir | 3 et un effet unique | Une relique de fin de chapitre | Plus tard |
 
-Quatre métiers couvrent les besoins : forge (armes, armures), cuir et tissu (tenues), herboristerie (remèdes) et cuisine (provisions). Les recettes s’obtiennent chez les marchands, par les quêtes et dans les donjons.
+Chaque rareté exige un matériau unique, en plus de la matière ordinaire. Ces matériaux ne s’achètent pas et ne se vendent pas. Les routiers et les minerais donnent parfois un éclat d’argent.
+
+Aucun objet rare n’apparaît avant le niveau 3, ni au marché ni dans le butin. Le coup de chance d’une race ne contourne jamais ces limites.
+
+L’arme dépend du métier. Tenues et accessoires sont libres, mais les armures de fer coûtent de l’Adresse et de l’Esprit.
+
+### Le bourg
+
+- **Forge (Bérengère) :** armes, tenues et accessoires, cuir compris. La fabrication réussit toujours, et le joueur choisit la rareté et les bonus. Elle peut aussi améliorer un objet d’une rareté.
+- **Marché (Estève) :** achat et vente. L’étal change après chaque nuit.
+- **Jardin des simples (sœur Agnès) :** remèdes préparés par deux.
+
+Le butin a des bonus tirés au hasard, toujours utiles à quelqu’un de l’équipe. Les objets de niveau supérieur se fabriquent à partir des niveaux 3 et 6.
+
+### Remèdes en combat
+
+Trois au plus par combat, et chacun prend l’action d’un personnage.
+
+| Remède | Effet | Plantes |
+| --- | --- | --- |
+| Baume | Rend 40 % des PV à un allié | 2 sauges |
+| Antivenin | Dissipe poison et saignement, rend 15 % des PV | 1 sauge, 1 racine |
+| Tonique | +25 % de dégâts pendant 2 tours | 2 racines |
+| Sels forts | Relève un allié avec 30 % de PV | 1 sauge, 1 fleur de vase |
 
 ### Sac et coffre
 
@@ -299,6 +336,24 @@ Deux ou trois bulles à la fois, toujours passables. Certaines réponses changen
 - **Loups maigres** (chasser) : les loups fuient la rivière, et non l’inverse.
 - **Fleurs de vase** (récolter) : une plante ne pousse que là où des gens ont disparu.
 
+### Quêtes d’introduction du bourg
+
+Tout personnage secondaire qui rend un service arrive par une courte quête, qui sert aussi de tutoriel. Cette règle vaut pour les prochains personnages.
+
+| Quête | Personnage | Étapes | Ce qu’elle apprend |
+| --- | --- | --- | --- |
+| La première pièce | Bérengère | Rapporter un minerai, fabriquer un objet, puis en faire un peu commun | Forge, raretés et matériaux uniques |
+| Le sel de la ferme | Estève | Livrer du sel à la mère du héros, puis vendre ou acheter | Marché |
+| Les mains retiennent | Sœur Agnès | Cueillir deux sauges, puis préparer un remède | Récolte et remèdes |
+
+Une étoile bleue signale les quêtes secondaires, une étoile dorée l’histoire. Le journal les range dans deux onglets.
+
+La fatigue s’apprend en trois temps :
+
+- **Après le premier combat :** une fiche explique ce qui fatigue, ce que ça coûte et comment se reposer. Toucher la jauge la rouvre.
+- **À la première visite de l’auberge :** la patronne, Ermessinde, propose la quête « Une nuit au chaud ». Elle offre la nuit, puis cinq rations.
+- **À 50 de fatigue :** une alerte propose de se reposer. Chaque victoire rappelle aussi la fatigue de l’équipe.
+
 ## Donjons, mode infini et ascension
 
 Un seul générateur sert aux donjons et au mode infini : il assemble au hasard des salles dessinées à la main.
@@ -341,7 +396,7 @@ Elle contient le chapitre 1 complet, soit une à deux heures de jeu visées, et 
 | Monstres | 6 et 2 boss |  |
 | Quêtes | 6 étapes principales, 3 secondaires |  |
 | Raretés | Commun, peu commun, rare | Épique, légendaire |
-| Métiers | Forge, herboristerie | Cuir et tissu, cuisine |
+| Métiers | Forge (cuir compris), herboristerie | Cuisine |
 | Stockage | Sac de l’équipe et coffre |  |
 | Donjon | La mine, dessinée à la main | Génération aléatoire, Souterrains |
 | Sauvegarde | Automatique dans le navigateur, avec export en fichier | Compte en ligne |
