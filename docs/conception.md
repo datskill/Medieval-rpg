@@ -178,13 +178,23 @@ L’équipe est fixe : le héros et trois compagnons écrits, un par rôle manqu
 
 Le compagnon qui partage le rôle du héros reste au bourg et garde sa place dans l’histoire. Un héros Pénitent, par exemple, laisse Aubrée à la tête de la garde.
 
+## Exploration
+
+On se déplace en vue du dessus, en touchant l’endroit où aller. Sur PC, le clic, ZQSD et les flèches fonctionnent aussi.
+
+- **Monstres :** chaque groupe affiche son niveau et son nombre. Il erre autour de son repaire, poursuit l’équipe si elle passe trop près et renonce si elle s’éloigne ou rentre au bourg.
+- **Contact :** il lance le combat. Après une fuite, le groupe laisse un court répit.
+- **Retour :** monstres et plantes reviennent après chaque nuit à l’auberge.
+- **Récolte :** marcher sur une plante ou un minerai suffit à le ramasser.
+- **Expérience :** elle s’accumule sur la route, et les niveaux gagnés se valident en dormant à l’auberge.
+
 ## Villes, auberge et fatigue
 
 L’auberge est obligatoire parce qu’elle seule remet la fatigue à zéro et valide les niveaux. Une jauge unique, commune à l’équipe, remplace la faim et la soif.
 
 ### Fatigue
 
-Elle va de 0 à 100 : +3 par combat, +5 par changement de zone, +5 par fuite.
+Elle va de 0 à 100 : +8 par combat, +5 à la première entrée dans chaque région d’une sortie, +5 par fuite.
 
 | Fatigue | Effet |
 | --- | --- |
@@ -193,11 +203,13 @@ Elle va de 0 à 100 : +3 par combat, +5 par changement de zone, +5 par fuite.
 | 75 à 99 | PV maximum -25 % |
 | 100 | PV maximum -40 %, quêtes et donjons refusés jusqu’au repos |
 
-| Repos | Effet sur la fatigue | Limite |
-| --- | --- | --- |
-| Provisions | -10 | 3 fois par sortie |
-| Bivouac | -30, sans descendre sous 30 | 1 fois par sortie, coûte des rations |
-| Nuit à l’auberge | Remise à 0 | Aucune, coûte de l’argent |
+| Repos | Effet sur la fatigue | Soins | Limite |
+| --- | --- | --- | --- |
+| Repas de provisions | -10 | 30 % des PV | 3 fois par sortie |
+| Bivouac | -30, sans descendre sous 30 | 50 % des PV | 1 fois par sortie, hors du bourg |
+| Nuit à l’auberge | Remise à 0 | Tous les PV | Aucune, coûte 6 deniers |
+
+Un repas ou un bivouac coûte une ration par personne, deux pour un sang-de-géant. Les blessures restent d’un combat à l’autre : c’est ce qui oblige à choisir quand rentrer.
 
 Sans argent, le joueur dort dans l’étable : la fatigue tombe à 0 et les niveaux sont validés, mais il n’a pas de repas. Il ne peut donc jamais être bloqué.
 

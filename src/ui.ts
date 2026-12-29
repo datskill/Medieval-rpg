@@ -196,9 +196,28 @@ export const HELP = [
   "Clavier : 1, 2, 3 pour agir, R pour répéter, Entrée pour finir le tour.",
 ];
 
-export function helpModal(scene: Phaser.Scene, onClose?: () => void) {
+export const TRAVEL_HELP = [
+  "Touche ou clique l'endroit où aller. Au clavier : ZQSD ou les flèches.",
+  'Les monstres te poursuivent si tu passes trop près, mais tu peux les semer. Le contact lance le combat.',
+  "Les blessures restent d'un combat à l'autre. Mange ou bivouaque pour tenir plus longtemps.",
+  "La fatigue réduit les PV maximum. Seule une nuit au bourg la remet à zéro, valide les niveaux et ramène monstres et plantes.",
+  "Le but : vaincre ce qui hante la rivière, tout au nord.",
+];
+
+export function helpModal(scene: Phaser.Scene, onClose?: () => void, lines = HELP) {
   const { box, top } = modal(scene, 900, 'Comment jouer');
-  box.add(text(scene, 66, top + 110, HELP.join('\n\n'), 27, T.parchment, { wordWrap: { width: W - 132 }, lineSpacing: 3 }));
+  box.add(text(scene, 66, top + 110, lines.join('\n\n'), 27, T.parchment, { wordWrap: { width: W - 132 }, lineSpacing: 3 }));
   box.add(new Button(scene, 210, top + 790, 300, 80, () => { box.destroy(); onClose?.(); }, 32).set({ title: 'Compris', tone: 'red' }));
   return box;
+}
+
+/** Barre de vie avec son nombre, pour les menus. */
+export function hpBar(scene: Phaser.Scene, g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, hp: number, max: number, full = max) {
+  g.fillStyle(0x1a1216).fillRect(x - 3, y - 3, w + 6, 24);
+  // La part grisée est perdue à cause de la fatigue.
+  g.fillStyle(0x4a4750).fillRect(x, y, w, 18);
+  g.fillStyle(0x2a1a20).fillRect(x, y, Math.round((w * Math.min(max, full)) / Math.max(full, max)), 18);
+  const r = hp / max;
+  g.fillStyle(r > 0.5 ? C.green : r > 0.25 ? 0xc98a2b : C.red).fillRect(x, y, Math.round((w * hp) / Math.max(full, max)), 18);
+  return text(scene, x + w / 2, y + 8, `${hp}/${max}`, 20, T.parchment, { stroke: '#1a1216', strokeThickness: 5 }).setOrigin(0.5);
 }

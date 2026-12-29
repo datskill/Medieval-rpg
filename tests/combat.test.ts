@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { act, canUse, createCombat, effectiveTarget, endRound, repeatAction, statusOf } from '../src/engine/combat';
+import { act, canUse, createCombat, effectiveTarget, endRound, repeatAction, seriesFight, statusOf } from '../src/engine/combat';
 import { CLASSES } from '../src/engine/data';
 import { affinity, createParty, equip, heroMaxHp, heroPower, heroStats, invest, isValidSave, levelUp, newSave, respec } from '../src/engine/progression';
 import type { CombatState } from '../src/engine/types';
@@ -11,7 +11,7 @@ function withSpell(heroId: string, spellId: string, rank = 1, encounter = 2): Co
   const h = party.find((x) => x.id === heroId)!;
   h.ranks[spellId] = rank;
   equip(h, 0, spellId);
-  return createCombat(party, encounter, 1);
+  return createCombat(party, seriesFight(encounter), 1);
 }
 const cast = (s: CombatState, heroId: string, actionId: string, targetId: string | null = null) => act(s, { heroId, actionId, targetId });
 const hit = (s: CombatState, i: number, targetId: string, mult = 1) => { s.enemies[i].intent = { name: 'Test', kind: 'coup', mult, targetId }; };
@@ -65,13 +65,13 @@ describe('progression', () => {
 
 describe('combat', () => {
   it('ne laisse agir un personnage qu’une fois par tour', () => {
-    const s = createCombat(createParty(), 2, 1);
+    const s = createCombat(createParty(), seriesFight(2), 1);
     expect(cast(s, 'gaucelm', 'attaque', 'e0').length).toBeGreaterThan(0);
     expect(cast(s, 'gaucelm', 'attaque', 'e0')).toEqual([]);
   });
 
   it('rend un sort indisponible pendant sa recharge', () => {
-    const s = createCombat(createParty(), 2, 1);
+    const s = createCombat(createParty(), seriesFight(2), 1);
     const aub = s.heroes[0];
     cast(s, 'aubree', 'provocation'); // recharge 2
     const usable: boolean[] = [];
@@ -80,7 +80,7 @@ describe('combat', () => {
   });
 
   it('attire les coups avec Provocation et protège avec Interposition', () => {
-    let s = createCombat(createParty(), 2, 1);
+    let s = createCombat(createParty(), seriesFight(2), 1);
     hit(s, 0, 'peirol');
     cast(s, 'aubree', 'provocation');
     expect(effectiveTarget(s, s.enemies[0])!.id).toBe('aubree');
@@ -100,7 +100,7 @@ describe('combat', () => {
   });
 
   it('déclenche le piège sur le premier attaquant seulement', () => {
-    const s = createCombat(createParty(), 2, 1);
+    const s = createCombat(createParty(), seriesFight(2), 1);
     s.enemies.forEach((_, i) => hit(s, i, 'aubree'));
     cast(s, 'gaucelm', 'piege');
     endRound(s);
@@ -108,7 +108,7 @@ describe('combat', () => {
   });
 
   it('détourne une attaque vers un autre ennemi', () => {
-    const s = createCombat(createParty(), 2, 1);
+    const s = createCombat(createParty(), seriesFight(2), 1);
     const p = s.heroes[3].hero;
     p.ranks.passepasse = 1;
     equip(p, 0, 'passepasse');
@@ -151,7 +151,7 @@ describe('combat', () => {
   });
 
   it('répète une action, ou retombe sur l’attaque si le sort recharge', () => {
-    const s = createCombat(createParty(), 2, 1);
+    const s = createCombat(createParty(), seriesFight(2), 1);
     cast(s, 'gaucelm', 'epieu', 'e0');
     quiet(s);
     endRound(s);

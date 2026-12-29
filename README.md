@@ -15,7 +15,7 @@ Un paysan devient quelqu'un grâce à un métier, dans une France du XIIIe sièc
 
 ## État du projet
 
-Étape 2 de la feuille de route : le prototype de combat. Dix combats de difficulté croissante, 4 classes, 24 sorts et 3 monstres, avec des graphismes provisoires.
+Étape 3 de la feuille de route : le prototype d'exploration. Une carte en quatre régions, treize groupes de monstres, l'auberge, la fatigue, le sac et le coffre. Les dix combats de l'étape 2 restent accessibles depuis le titre.
 
 Règles, chapitre 1 et feuille de route : [docs/conception.md](docs/conception.md)
 
@@ -33,9 +33,12 @@ npm run build    # un seul fichier : dist/index.html
 - `src/engine` : règles du jeu, sans affichage ni dépendance
   - `data.ts` : classes, sorts, monstres, rencontres et réglages d'équilibrage
   - `combat.ts` : déroulé d'un combat
-  - `progression.ts` : niveaux, points de sort, sauvegarde
-- `src/scenes` : l'auberge et l'écran de combat, avec [Phaser](https://phaser.io)
-- `src/art.ts` et `src/icons.ts` : sprites, décors et icônes provisoires, dessinés par le code
-- `tests` : tests des règles, et simulation des dix combats par deux joueurs automatiques
+  - `progression.ts` : niveaux et points de sort
+  - `map.ts` : carte, monstres et plantes placés dessus, recherche de chemin
+  - `world.ts` : déplacement de l'équipe et comportement des monstres
+  - `journey.ts` : fatigue, repos, expérience, sac et coffre
+- `src/scenes` : titre, carte, auberge et combat, avec [Phaser](https://phaser.io)
+- `src/art.ts`, `src/mapart.ts` et `src/icons.ts` : sprites, décors et icônes provisoires, dessinés par le code
+- `tests` : tests des règles, et simulation des combats et de sorties entières par deux joueurs automatiques
 
 La partie est sauvegardée dans le navigateur. Police : Jersey 15 (licence OFL).

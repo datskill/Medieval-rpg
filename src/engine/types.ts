@@ -78,6 +78,9 @@ export interface HeroUnit extends Unit {
   cooldowns: Record<string, number>;
   /** Identifiant du protecteur qui prend les coups à sa place ce tour. */
   protectedBy: string | null;
+  /** Bonus de repas : dégâts infligés et soins prodigués (1 = aucun). */
+  dealt: number;
+  healing: number;
 }
 
 export interface Intent {
@@ -124,4 +127,21 @@ export interface PlayerAction {
   /** 'attaque' ou l'identifiant d'un sort équipé. */
   actionId: string;
   targetId: string | null;
+}
+
+/** Un groupe de monstres prêt à combattre. `hp` et `power` multiplient les valeurs de base. */
+export interface Fight {
+  title: string;
+  monsters: MonsterId[];
+  hp: number;
+  power: number;
+}
+
+/** État de l'équipe à l'entrée d'un combat, quand il ne part pas de zéro. */
+export interface PartyCondition {
+  hp: Record<string, number>;
+  /** Multiplicateur des PV maximum (fatigue, repas). */
+  maxHp: number;
+  dealt: number;
+  healing: number;
 }
